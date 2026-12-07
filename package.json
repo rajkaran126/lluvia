@@ -1,0 +1,28 @@
+{
+  "name": "lluvia",
+  "private": true,
+  "version": "0.1.0",
+  "description": "LLUVIA — AI-powered Personal Life, Relationship Intelligence and Celebration Ecosystem. Let love rain.",
+  "packageManager": "pnpm@9.12.0",
+  "scripts": {
+    "dev:web": "pnpm --filter @lluvia/web dev",
+    "dev:mobile": "pnpm --filter @lluvia/mobile start",
+    "dev:api": "cd apps/api && python -m uvicorn app.main:app --reload --port 8000",
+    "build:web": "pnpm --filter @lluvia/web build",
+    "test:api": "cd apps/api && python -m pytest -q",
+    "brand:assets": "node scripts/generate-brand-assets.mjs",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck",
+    "db:check": "node scripts/check-migrations.mjs"
+  },
+  "devDependencies": {
+    "sharp": "^0.33.5",
+    "typescript": "^5.6.3",
+    "@electric-sql/pglite": "^0.6.1"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "sharp"
+    ]
+  }
+}

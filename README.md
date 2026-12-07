@@ -1,0 +1,107 @@
+# LLUVIA — Let love rain.
+
+A private personal-life, relationship and celebration ecosystem: journal, people you love, the
+occasions that matter, and beautiful ways to celebrate them. Not a social network.
+
+> **Status: Phase 1 (foundation) of the build plan.** Accounts, the dashboard, settings, the
+> shared design system and the data foundation work. Circle, Journal, AI and creation tools are
+> later phases. See [STATUS.md](STATUS.md) for the exact, item-by-item state.
+
+## Repository layout
+
+```
+apps/
+  api/        FastAPI service (Python 3.12+) + background worker (app/worker.py)
+  web/        Next.js 16 web app: landing, auth, desktop dashboard, settings
+  mobile/     Expo (React Native) app for Android and iOS
+packages/
+  design-tokens/  colours, gradients, type, spacing, Tailwind preset, the logo vector
+  contracts/      TypeScript types shared by web, mobile and the API client
+  validation/     zod schemas (sign-up, profile, onboarding)
+  api-client/     typed fetch client for the LLUVIA API
+  config/         shared constants (API base URL, demo identifiers)
+supabase/
+  migrations/     the database schema: single source of truth (tables, RLS, triggers)
+  seed/           fictional demo data for local Supabase only
+assets/brand/     generated logo files (SVG/PNG) and share image
+scripts/          brand asset generator, database checks
+docs/             architecture, security, privacy, deployment
+```
+
+## Quick start (no accounts needed)
+
+Without Supabase credentials, everything runs locally in **demo mode**: the API uses SQLite and
+creates a fictional demo account ("Ananya", 4 demo contacts). Nothing is sent anywhere.
+
+Prerequisites: Node 22+, pnpm 9, Python 3.12+.
+
+```powershell
+pnpm install
+```
+
+```powershell
+cd apps/api; python -m venv .venv; .venv\Scripts\pip install -r requirements-dev.txt; copy .env.example .env; cd ../..
+```
+
+Then, in two terminals:
+
+```powershell
+pnpm dev:api
+```
+
+```powershell
+pnpm dev:web
+```
+
+Open http://localhost:3000, choose **Sign in → Enter demo workspace**. API docs: http://localhost:8000/api/docs.
+
+### Mobile
+
+```powershell
+copy apps\mobile\.env.example apps\mobile\.env
+```
+
+```powershell
+pnpm dev:mobile
+```
+
+Uses a development build or Expo Go on the same network. The Android emulator reaches the API at
+`10.0.2.2:8000`; a physical phone needs your computer's LAN IP in `EXPO_PUBLIC_API_BASE_URL`
+(native apps are not subject to CORS). Store builds use EAS (`apps/mobile/eas.json`); no signed
+binaries are produced by this repo.
+
+## Running against Supabase
+
+1. Create a Supabase project (or `supabase start` with the Supabase CLI).
+2. Apply `supabase/migrations/*` (`supabase db push`, or the CLI applies them on `start`).
+   `supabase/seed/seed.sql` is for **local** projects only.
+3. Set the values from [.env.example](.env.example) in each app's env file:
+   - API: `DATABASE_URL` (Postgres), `SUPABASE_URL` or `SUPABASE_JWT_SECRET`, `APP_ENV=production`,
+     `AUTH_DEV_BYPASS=false`, `DEV_AUTO_SEED=false`, optional `SUPABASE_SERVICE_ROLE_KEY` (server only).
+   - Web/mobile: the project URL and **anon** key only.
+4. For Google sign-in on the web, enable the Google provider in Supabase Auth and add
+   `<site>/auth/callback` to the redirect allow-list.
+
+Once Supabase is configured, demo mode switches off automatically on web and mobile.
+
+## Checks
+
+| Command | What it does |
+| --- | --- |
+| `pnpm test:api` | API tests (pytest, SQLite) |
+| `pnpm db:check` | Applies migrations + seed to an embedded Postgres and checks triggers and RLS isolation |
+| `pnpm typecheck` | TypeScript for web and mobile |
+| `pnpm build:web` | Production build of the web app |
+| `pnpm --filter @lluvia/mobile doctor` | Expo dependency/config checks |
+| `pnpm brand:assets` | Regenerates every logo/icon file from the single vector in `packages/design-tokens` |
+
+CI runs all of these on every pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+
+## Documentation
+
+- [STATUS.md](STATUS.md): feature checklist and known limitations
+- [docs/architecture](docs/architecture/README.md): how the pieces fit, key decisions
+- [docs/architecture/brand-assets.md](docs/architecture/brand-assets.md): logo and icon pipeline
+- [docs/security](docs/security/README.md): auth, RLS, secrets, dev-only paths
+- [docs/privacy](docs/privacy/README.md): what is stored, how it is protected, AI rules
+- [docs/deployment](docs/deployment/README.md): Cloud Run, Supabase, EAS

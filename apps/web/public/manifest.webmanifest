@@ -1,0 +1,15 @@
+{
+  "name": "LLUVIA — Let love rain.",
+  "short_name": "LLUVIA",
+  "description": "Your private space for life, memories and the people who make them meaningful.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F8F4F6",
+  "theme_color": "#C9184A",
+  "icons": [
+    { "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

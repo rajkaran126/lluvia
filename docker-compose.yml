@@ -1,0 +1,41 @@
+# Local development stack for LLUVIA.
+# Supabase itself runs via the Supabase CLI (`supabase start`), not here.
+# Without Supabase the API falls back to SQLite + the dev-only demo account.
+
+services:
+  api:
+    build:
+      context: ./apps/api
+    env_file:
+      - ./apps/api/.env
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./apps/api:/app
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+
+  # Same image and code as the API: shares settings and models (see docs/architecture).
+  worker:
+    build:
+      context: ./apps/api
+    env_file:
+      - ./apps/api/.env
+    volumes:
+      - ./apps/api:/app
+    command: python -m app.worker
+    depends_on:
+      - api
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile.dev
+    env_file:
+      - ./apps/web/.env.local
+    environment:
+      # The browser calls the API on the host-mapped port.
+      NEXT_PUBLIC_API_BASE_URL: http://localhost:8000/api/v1
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api

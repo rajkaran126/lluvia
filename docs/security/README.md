@@ -1,0 +1,61 @@
+# Security
+
+## Authentication
+
+- Identities and sessions belong to **Supabase Auth**. The web server validates sessions with
+  `getUser()` (round-trip to Auth), never `getSession()` alone.
+- The **API** verifies every bearer token. It accepts HS256 with `SUPABASE_JWT_SECRET`, or
+  ES256/RS256 through the project JWKS (`SUPABASE_URL`). The audience must be `authenticated`.
+- Web: `/app/*` and `/onboarding` are guarded by `proxy.ts`. The OAuth/email callback only
+  redirects to same-site relative paths (prevents open redirects).
+- Mobile: tokens are stored in SecureStore (Keychain / Android Keystore), never AsyncStorage.
+
+## Dev-only paths (and how they are fenced)
+
+| Path | Fence |
+| --- | --- |
+| `dev-<uuid>` bearer tokens (`AUTH_DEV_BYPASS`) | Settings validation **refuses to start** the API if enabled while `APP_ENV` is not `development`/`test` |
+| SQLite auto-schema + demo seed (`DEV_AUTO_SEED`) | Same startup check; SQLite only |
+| Web/mobile demo mode | Only when Supabase is **not** configured; uses the dev token above, so a production API rejects it |
+| `supabase/seed/seed.sql` (demo user) | For local Supabase only; header says so; credentials are fictional |
+
+## Authorisation: Row-Level Security
+
+RLS is enabled on **every** table in `public`. Policies give users their own rows only:
+
+- Profiles, preferences, devices and occasions: owner only.
+- Contacts: clients can read and update their own, but **cannot insert**. Creation goes through the
+  API, which enforces plan limits.
+- Subscriptions, entitlements, credit ledger: read-only for the owner. Only the server writes them,
+  so a client cannot upgrade itself.
+- Audit logs: no client policies at all.
+- Feature flags: readable by signed-in users.
+
+`pnpm db:check` proves these properties on an embedded Postgres in CI.
+
+## Secrets
+
+- `SUPABASE_SERVICE_ROLE_KEY` is read by the API only (account deletion through the Admin API).
+  It must never appear in web (`NEXT_PUBLIC_*`) or mobile (`EXPO_PUBLIC_*`) env. Those are bundled
+  into client code.
+- AI, payment and messaging keys are reserved names in `.env.example`. Nothing reads them yet.
+- `.env*` files are git-ignored. Only `*.env.example` files with empty values are committed.
+- In production, load secrets from Secret Manager into Cloud Run, not from files.
+
+## Account deletion
+
+`DELETE /api/v1/me` requires the body `{"confirm": "DELETE MY ACCOUNT"}`. With the service-role
+key, it deletes the Supabase auth user, which cascades to every row. Without it (local), it deletes
+the profile, which also cascades. An audit row is kept that has no actor and no personal content.
+
+## CORS
+
+The API allows only the origins in `CORS_ORIGINS`. Auth is by bearer token, not cookies, so
+credentials mode is off.
+
+## Not yet in place
+
+- Rate limiting (per IP and per user) and abuse protection on auth endpoints.
+- Security headers / CSP on the web app beyond Next.js defaults.
+- Dependency and container scanning in CI.
+- A real penetration test or Supabase security advisor run against a live project.

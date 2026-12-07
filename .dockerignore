@@ -1,0 +1,9 @@
+node_modules
+**/node_modules
+**/.next
+**/.env*
+!**/.env.example
+apps/api
+apps/mobile
+assets
+supabase

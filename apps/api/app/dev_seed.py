@@ -1,0 +1,66 @@
+"""
+DEVELOPMENT DEMO DATA — SQLite dev database only. Mirrors supabase/seed/seed.sql.
+All people are fictional and labelled "(Demo)". No diary content is seeded.
+"""
+import uuid
+from datetime import date, datetime, timedelta
+from zoneinfo import ZoneInfo
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.models import (
+    Base, Contact, Occasion, Profile, RecurrenceRule, Subscription, UserPreferences,
+)
+from app.services.plans import ensure_plans
+
+DEMO_USER_ID = uuid.UUID("00000000-0000-4000-8000-00000000d3e0")
+DEMO_DEV_TOKEN = f"dev-{DEMO_USER_ID}"
+DEMO_TIMEZONE = "Asia/Kolkata"
+
+
+def _years_back(d: date, years: int) -> date:
+    try:
+        return d.replace(year=d.year - years)
+    except ValueError:  # Feb 29 -> non-leap year
+        return d.replace(year=d.year - years, day=28)
+
+
+async def create_schema(engine) -> None:
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+
+async def seed_demo(session: AsyncSession, today: date | None = None) -> None:
+    await ensure_plans(session)
+    if await session.get(Profile, DEMO_USER_ID) is not None:
+        await session.commit()
+        return
+
+    # Same clock the dashboard uses for this user, so "in 3 days" is exact.
+    today = today or datetime.now(ZoneInfo(DEMO_TIMEZONE)).date()
+    session.add(Profile(id=DEMO_USER_ID, display_name="Ananya", preferred_language="en",
+                        timezone=DEMO_TIMEZONE, onboarding_completed=True))
+    await session.flush()
+    session.add(UserPreferences(user_id=DEMO_USER_ID))
+    session.add(Subscription(user_id=DEMO_USER_ID, plan_code="free", status="active",
+                             provider="none", billing_interval="none"))
+
+    yearly = RecurrenceRule(freq="yearly")
+    session.add(yearly)
+    await session.flush()
+
+    people = [
+        ("Rohit Sharma (Demo)", "friend", "birthday", "Rohit's Birthday", 3, 27),
+        ("Meera Iyer (Demo)", "colleague", "custom", "Meera's Work Anniversary", 12, 3),
+        ("Amma (Demo)", "family", "birthday", "Amma's Birthday", 26, 58),
+        ("Kabir Rao (Demo)", "mentor", "birthday", "Kabir's Birthday", 75, 45),
+    ]
+    for name, rel, kind, title, in_days, years in people:
+        contact = Contact(owner_id=DEMO_USER_ID, display_name=name, first_name=name.split()[0],
+                          relationship_type=rel)
+        session.add(contact)
+        await session.flush()
+        session.add(Occasion(owner_id=DEMO_USER_ID, contact_id=contact.id, kind=kind, title=title,
+                             occasion_date=_years_back(today + timedelta(days=in_days), years),
+                             recurrence_rule_id=yearly.id))
+    await session.commit()

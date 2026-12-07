@@ -1,0 +1,239 @@
+"use client";
+
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+import type { UserPreferences } from "@lluvia/contracts";
+import { ApiError } from "@lluvia/api-client";
+import { onboardingSchema } from "@lluvia/validation";
+import { FormError } from "@/components/auth/AuthShell";
+import { ProfileFields, type ProfileDraft } from "@/components/app/ProfileFields";
+import { api } from "@/lib/api";
+import { queryKeys, useDevices, useEntitlements, usePreferences, useProfile } from "@/lib/queries";
+import { signOut } from "@/lib/session";
+import { currentDeviceId, forgetCurrentDevice } from "@/lib/useRegisterWebDevice";
+
+function Section({ id, title, description, children }: { id: string; title: string; description?: string; children: React.ReactNode }) {
+  return (
+    <section id={id} aria-labelledby={`${id}-title`} className="card scroll-mt-24 p-7">
+      <h2 id={`${id}-title`} className="font-display text-2xl text-deep-burgundy">{title}</h2>
+      {description && <p className="mt-1 text-sm text-muted-rose">{description}</p>}
+      <div className="mt-6">{children}</div>
+    </section>
+  );
+}
+
+function Toggle({ id, label, hint, checked, onChange }: { id: string; label: string; hint?: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-start justify-between gap-6 py-3">
+      <div>
+        <label htmlFor={id} className="font-medium text-deep-burgundy">{label}</label>
+        {hint && <p id={`${id}-hint`} className="mt-0.5 text-sm text-muted-rose">{hint}</p>}
+      </div>
+      <button id={id} type="button" role="switch" aria-checked={checked} aria-describedby={hint ? `${id}-hint` : undefined}
+        onClick={() => onChange(!checked)}
+        className={`relative mt-1 h-6 w-11 flex-none rounded-full transition ${checked ? "bg-metallic-crimson" : "bg-muted-rose/30"}`}>
+        <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? "left-[22px]" : "left-0.5"}`} />
+      </button>
+    </div>
+  );
+}
+
+function ProfileSection() {
+  const qc = useQueryClient();
+  const profile = useProfile();
+  const [draft, setDraft] = useState<ProfileDraft | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (profile.data && !draft) {
+      const { display_name, preferred_language, timezone } = profile.data;
+      setDraft({ display_name, preferred_language, timezone });
+    }
+  }, [profile.data, draft]);
+
+  const save = useMutation({
+    mutationFn: api.me.update,
+    onSuccess: (p) => {
+      qc.setQueryData(queryKeys.me, p);
+      qc.invalidateQueries({ queryKey: queryKeys.dashboard });
+      setSaved(true);
+    },
+  });
+
+  if (!draft) return <div className="h-40 animate-pulse rounded-lg bg-soft-blush/50" />;
+  return (
+    <form noValidate className="space-y-5" onSubmit={(e) => {
+      e.preventDefault();
+      setSaved(false);
+      const parsed = onboardingSchema.safeParse(draft);
+      if (!parsed.success) {
+        setErrors(Object.fromEntries(parsed.error.issues.map((i) => [String(i.path[0]), i.message])));
+        return;
+      }
+      setErrors({});
+      save.mutate(parsed.data);
+    }}>
+      <FormError message={save.error instanceof ApiError ? save.error.message : save.error ? "Couldn't save." : null} />
+      <ProfileFields value={draft} onChange={(d) => { setDraft(d); setSaved(false); }} errors={errors} />
+      <div className="flex items-center gap-4">
+        <button type="submit" className="btn-primary" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save profile"}</button>
+        <span role="status" className="text-sm text-muted-rose">{saved ? "Saved." : ""}</span>
+      </div>
+    </form>
+  );
+}
+
+function PrivacySection() {
+  const qc = useQueryClient();
+  const prefs = usePreferences();
+  const update = useMutation({
+    mutationFn: api.me.updatePreferences,
+    onMutate: async (patch) => {
+      await qc.cancelQueries({ queryKey: queryKeys.preferences });
+      const previous = qc.getQueryData<UserPreferences>(queryKeys.preferences);
+      if (previous) qc.setQueryData(queryKeys.preferences, { ...previous, ...patch });
+      return { previous };
+    },
+    onError: (_e, _p, ctx) => ctx?.previous && qc.setQueryData(queryKeys.preferences, ctx.previous),
+    onSettled: () => qc.invalidateQueries({ queryKey: queryKeys.preferences }),
+  });
+
+  if (!prefs.data) return <div className="h-40 animate-pulse rounded-lg bg-soft-blush/50" />;
+  const p = prefs.data;
+  const setNotif = (key: keyof UserPreferences["notifications"], v: boolean) =>
+    update.mutate({ notifications: { ...p.notifications, [key]: v } });
+
+  return (
+    <div className="divide-y divide-muted-rose/10">
+      <FormError message={update.isError ? "That change didn't save. Please try again." : null} />
+      <Toggle id="hide_journal_previews" label="Hide journal previews" hint="Keep diary text off the dashboard and other screens."
+        checked={p.hide_journal_previews} onChange={(v) => update.mutate({ hide_journal_previews: v })} />
+      <Toggle id="hide_sensitive_previews" label="Hide sensitive notification content" hint="Notifications say that something happened, not what it says."
+        checked={p.notifications.hide_sensitive_previews} onChange={(v) => setNotif("hide_sensitive_previews", v)} />
+      <Toggle id="journal_ai_enabled" label="Allow AI help with my journal"
+        hint="Off by default. Even when on, AI only sees entries you select, and never Vault content on our servers."
+        checked={p.journal_ai_enabled} onChange={(v) => update.mutate({ journal_ai_enabled: v })} />
+      <Toggle id="occasion_reminders" label="Occasion reminders" checked={p.notifications.occasion_reminders}
+        onChange={(v) => setNotif("occasion_reminders", v)} />
+      <Toggle id="journal_reminders" label="Gentle journaling reminders" hint="No streaks, no guilt — just a nudge if you'd like one."
+        checked={p.notifications.journal_reminders} onChange={(v) => setNotif("journal_reminders", v)} />
+      <Toggle id="delivery_updates" label="Delivery updates" checked={p.notifications.delivery_updates}
+        onChange={(v) => setNotif("delivery_updates", v)} />
+      <Toggle id="reduce_motion" label="Reduce motion" hint="Also follows your system setting automatically."
+        checked={p.reduce_motion} onChange={(v) => update.mutate({ reduce_motion: v })} />
+    </div>
+  );
+}
+
+function DevicesSection() {
+  const qc = useQueryClient();
+  const devices = useDevices();
+  const thisDevice = currentDeviceId();
+  const revoke = useMutation({
+    mutationFn: api.devices.revoke,
+    onSuccess: (_d, id) => {
+      if (id === thisDevice) forgetCurrentDevice();
+      qc.invalidateQueries({ queryKey: queryKeys.devices });
+    },
+  });
+  if (!devices.data) return <div className="h-24 animate-pulse rounded-lg bg-soft-blush/50" />;
+  if (devices.data.length === 0) return <p className="text-charcoal/70">No devices registered yet.</p>;
+  return (
+    <ul className="divide-y divide-muted-rose/10">
+      {devices.data.map((d) => (
+        <li key={d.id} className="flex items-center justify-between gap-4 py-3">
+          <div>
+            <p className="font-medium text-deep-burgundy">
+              {d.device_name}{d.id === thisDevice && <span className="ml-2 text-sm font-normal text-metallic-crimson">This device</span>}
+            </p>
+            <p className="text-sm text-muted-rose">
+              {d.platform.toUpperCase()} · last active {new Date(d.last_seen_at).toLocaleDateString()}
+            </p>
+          </div>
+          <button type="button" className="text-sm font-medium text-metallic-ruby hover:underline disabled:opacity-50"
+            disabled={revoke.isPending} onClick={() => revoke.mutate(d.id)}>
+            Remove
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PlanSection() {
+  const ent = useEntitlements();
+  if (!ent.data) return <div className="h-24 animate-pulse rounded-lg bg-soft-blush/50" />;
+  const e = ent.data;
+  return (
+    <div className="space-y-3 text-[15px]">
+      <p>
+        You&apos;re on <strong className="text-deep-burgundy">{e.plan === "plus" ? "LLUVIA Plus" : "LLUVIA Free"}</strong>.
+        Your plan follows your account on every device.
+      </p>
+      <ul className="grid gap-2 sm:grid-cols-3">
+        <li className="rounded-lg bg-soft-blush/60 p-3">People: {e.contacts.used} / {e.contacts.limit}</li>
+        <li className="rounded-lg bg-soft-blush/60 p-3">AI greetings: {e.ai_greetings_this_month.used} / {e.ai_greetings_this_month.limit}</li>
+        <li className="rounded-lg bg-soft-blush/60 p-3">Surprise pages: {e.surprise_pages_this_month.used} / {e.surprise_pages_this_month.limit}</li>
+      </ul>
+      {e.plan === "free" && (
+        <p className="text-sm text-muted-rose">Upgrading to Plus (₹49/month) arrives with payments in a later release.</p>
+      )}
+    </div>
+  );
+}
+
+function AccountSection() {
+  const router = useRouter();
+  const [confirmText, setConfirmText] = useState("");
+  const del = useMutation({
+    mutationFn: api.me.deleteAccount,
+    onSuccess: async () => {
+      forgetCurrentDevice();
+      await signOut();
+      router.replace("/");
+    },
+  });
+  const phrase = "DELETE MY ACCOUNT";
+
+  return (
+    <div className="space-y-8">
+      <button type="button" className="btn-secondary" onClick={async () => {
+        await signOut();
+        router.push("/login");
+        router.refresh();
+      }}>
+        Sign out
+      </button>
+
+      <div className="rounded-lg border border-metallic-ruby/25 bg-metallic-ruby/[0.03] p-5">
+        <h3 className="font-medium text-metallic-ruby">Delete account</h3>
+        <p className="mt-1 text-sm text-charcoal/80">
+          Permanently deletes your account, your Circle and everything you&apos;ve created. This cannot be undone.
+        </p>
+        <label htmlFor="confirm-delete" className="label mt-4">Type <strong>{phrase}</strong> to confirm</label>
+        <input id="confirm-delete" className="input max-w-sm" value={confirmText} autoComplete="off"
+          onChange={(e) => setConfirmText(e.target.value)} />
+        <FormError message={del.isError ? "We couldn't delete your account. Please try again." : null} />
+        <button type="button" className="mt-4 rounded-full bg-metallic-ruby px-5 py-2.5 text-sm font-medium text-white disabled:opacity-40"
+          disabled={confirmText !== phrase || del.isPending} onClick={() => del.mutate()}>
+          {del.isPending ? "Deleting…" : "Permanently delete my account"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <h1 className="font-display text-4xl text-deep-burgundy">Settings</h1>
+      <Section id="profile" title="Profile"><ProfileSection /></Section>
+      <Section id="privacy" title="Privacy & notifications" description="Changes save automatically."><PrivacySection /></Section>
+      <Section id="devices" title="Devices" description="Everywhere your account is signed in."><DevicesSection /></Section>
+      <Section id="plan" title="Plan & usage"><PlanSection /></Section>
+      <Section id="account" title="Account"><AccountSection /></Section>
+    </div>
+  );
+}

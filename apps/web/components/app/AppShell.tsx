@@ -1,0 +1,230 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { ApiError } from "@lluvia/api-client";
+import { LluviaMark } from "@/components/brand/LluviaMark";
+import { Icons } from "@/components/icons";
+import { MODULES } from "@/lib/modules";
+import { useEntitlements, useProfile } from "@/lib/queries";
+import { isDemoMode, signOut } from "@/lib/session";
+import { useRegisterWebDevice } from "@/lib/useRegisterWebDevice";
+
+const COLLAPSE_KEY = "lluvia.sidebar.collapsed";
+
+function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const pathname = usePathname();
+  return (
+    <nav
+      aria-label="Workspace"
+      className={`sticky top-0 hidden h-screen flex-none flex-col border-r border-muted-rose/10 bg-white/60 backdrop-blur transition-[width] duration-200 md:flex ${collapsed ? "w-[76px]" : "w-[248px]"}`}
+    >
+      <div className={`flex h-16 items-center ${collapsed ? "justify-center" : "gap-2.5 px-5"}`}>
+        <LluviaMark size={30} />
+        {!collapsed && <span className="font-display text-xl uppercase tracking-[0.14em] text-[#A4133C]">LLUVIA</span>}
+      </div>
+      <ul className="flex-1 space-y-0.5 overflow-y-auto px-3 py-2">
+        {MODULES.map((m) => {
+          const Icon = Icons[m.icon];
+          const active = m.href === "/app" ? pathname === "/app" : pathname.startsWith(m.href);
+          return (
+            <li key={m.slug}>
+              <Link
+                href={m.href}
+                title={collapsed ? m.label : undefined}
+                aria-current={active ? "page" : undefined}
+                className={`group flex items-center gap-3 rounded-lg px-3 py-2.5 text-[15px] transition ${
+                  active ? "bg-white font-medium text-metallic-crimson shadow-soft" : "text-charcoal/75 hover:bg-white/80 hover:text-deep-burgundy"
+                } ${collapsed ? "justify-center" : ""}`}
+              >
+                <Icon className="h-5 w-5 flex-none" />
+                {!collapsed && (
+                  <>
+                    <span className="flex-1">{m.label}</span>
+                    {m.phase !== null && (
+                      <span className="rounded-full bg-soft-blush px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-muted-rose">
+                        Soon
+                      </span>
+                    )}
+                  </>
+                )}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+        aria-expanded={!collapsed}
+        className="m-3 flex items-center justify-center gap-2 rounded-lg py-2 text-sm text-muted-rose hover:bg-white/80"
+      >
+        {collapsed ? <Icons.expand className="h-4 w-4" /> : <><Icons.collapse className="h-4 w-4" />Collapse</>}
+      </button>
+    </nav>
+  );
+}
+
+function ProfileMenu({ name }: { name: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Profile menu"
+        className="flex h-10 w-10 items-center justify-center rounded-full bg-gradient-rose-pink font-display text-lg text-white shadow-soft"
+      >
+        {(name || "?").charAt(0).toUpperCase()}
+      </button>
+      {open && (
+        <div role="menu" className="absolute right-0 z-40 mt-2 w-52 overflow-hidden rounded-lg border border-muted-rose/10 bg-white py-1 shadow-elevated">
+          <p className="truncate px-4 py-2 text-sm text-muted-rose">{name || "Your account"}</p>
+          <Link role="menuitem" href="/app/settings" onClick={() => setOpen(false)} className="block px-4 py-2 text-sm text-charcoal hover:bg-soft-blush/60">
+            Settings
+          </Link>
+          <button
+            role="menuitem"
+            type="button"
+            className="block w-full px-4 py-2 text-left text-sm text-charcoal hover:bg-soft-blush/60"
+            onClick={async () => {
+              await signOut();
+              router.push("/login");
+              router.refresh();
+            }}
+          >
+            Sign out
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MobileNav() {
+  const pathname = usePathname();
+  const items = MODULES.filter((m) => ["overview", "circle", "journal", "settings"].includes(m.slug));
+  return (
+    <nav aria-label="Workspace" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-muted-rose/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+      {items.map((m) => {
+        const Icon = Icons[m.icon];
+        const active = m.href === "/app" ? pathname === "/app" : pathname.startsWith(m.href);
+        return (
+          <Link key={m.slug} href={m.href} aria-current={active ? "page" : undefined}
+            className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${active ? "text-metallic-crimson" : "text-muted-rose"}`}>
+            <Icon className="h-5 w-5" />
+            {m.slug === "overview" ? "Home" : m.label.replace("My ", "")}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function ApiUnavailable({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div className="mx-auto mt-24 max-w-md text-center">
+      <LluviaMark size={56} className="mx-auto" />
+      <h1 className="mt-6 font-display text-3xl text-deep-burgundy">We can&apos;t reach LLUVIA right now</h1>
+      <p className="mt-3 text-charcoal/75">Check your connection and try again. Nothing you&apos;ve saved has been lost.</p>
+      {process.env.NODE_ENV === "development" && (
+        <p className="mt-3 text-sm text-muted-rose">Developer tip: start the API with <code>pnpm dev:api</code>.</p>
+      )}
+      <button type="button" className="btn-primary mt-6" onClick={onRetry}>Try again</button>
+    </div>
+  );
+}
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [collapsed, setCollapsed] = useState(false);
+  const profile = useProfile();
+  const entitlements = useEntitlements();
+  useRegisterWebDevice(profile.isSuccess);
+
+  useEffect(() => {
+    try {
+      setCollapsed(localStorage.getItem(COLLAPSE_KEY) === "1");
+    } catch {}
+  }, []);
+
+  useEffect(() => {
+    if (profile.data && !profile.data.onboarding_completed) router.replace("/onboarding");
+  }, [profile.data, router]);
+
+  useEffect(() => {
+    if (profile.error instanceof ApiError && profile.error.status === 401) {
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+    }
+  }, [profile.error, pathname, router]);
+
+  const toggle = () => {
+    setCollapsed((c) => {
+      try { localStorage.setItem(COLLAPSE_KEY, c ? "0" : "1"); } catch {}
+      return !c;
+    });
+  };
+
+  const plan = entitlements.data?.plan;
+
+  return (
+    <div className="flex min-h-screen bg-gradient-pearl">
+      <a href="#workspace" className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2">
+        Skip to content
+      </a>
+      <Sidebar collapsed={collapsed} onToggle={toggle} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-muted-rose/10 bg-metallic-pearl/80 px-5 backdrop-blur md:px-8">
+          <div className="flex items-center gap-2 md:hidden">
+            <LluviaMark size={28} />
+            <span className="font-display text-lg uppercase tracking-[0.14em] text-[#A4133C]">LLUVIA</span>
+          </div>
+          <div className="hidden md:block" />
+          <div className="flex items-center gap-3">
+            {isDemoMode && (
+              <span className="whitespace-nowrap rounded-full border border-metallic-rose-gold/50 bg-soft-blush px-3 py-1 text-xs font-medium text-deep-burgundy">
+                Demo data
+              </span>
+            )}
+            {plan && (
+              <Link href="/app/settings#plan"
+                className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wider ${plan === "plus" ? "bg-gradient-crimson text-white" : "border border-muted-rose/25 text-muted-rose"}`}>
+                {plan === "plus" ? "Plus" : "Free plan"}
+              </Link>
+            )}
+            <ProfileMenu name={profile.data?.display_name ?? ""} />
+          </div>
+        </header>
+        <main id="workspace" className="flex-1 px-5 pb-28 pt-8 md:px-8 md:pb-12">
+          {profile.isError && !(profile.error instanceof ApiError && profile.error.status === 401) ? (
+            <ApiUnavailable onRetry={() => profile.refetch()} />
+          ) : (
+            children
+          )}
+        </main>
+      </div>
+      <MobileNav />
+    </div>
+  );
+}

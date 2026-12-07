@@ -1,0 +1,61 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Build output
+.next/
+out/
+dist/
+build/
+.expo/
+.expo-shared/
+web-build/
+*.tsbuildinfo
+
+# Environment
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Local dev databases
+*.db
+*.db-journal
+
+# Supabase
+supabase/.branches/
+supabase/.temp/
+
+# Native mobile
+*.apk
+*.aab
+*.ipa
+ios/
+android/
+.gradle/
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Testing
+coverage/
+.pytest_cache/
+playwright-report/
+test-results/
+
+# Secrets
+*.pem
+*.key
+service-account*.json

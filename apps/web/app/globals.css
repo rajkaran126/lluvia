@@ -1,0 +1,119 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --lluvia-crimson: #c9184a;
+  --lluvia-ruby: #c1121f;
+  --lluvia-rose: #ff758f;
+  --lluvia-rose-gold: #c58a82;
+  --lluvia-pearl: #f8f4f6;
+  --lluvia-burgundy: #590d22;
+  --lluvia-blush: #ffe5ec;
+  --lluvia-charcoal: #261c20;
+  --lluvia-muted: #79515e;
+  --gradient-crimson: linear-gradient(135deg, #590d22 0%, #c9184a 30%, #ff9db5 49%, #a4133c 72%, #c9184a 100%);
+  --gradient-pearl: linear-gradient(135deg, #e5dce0 0%, #f8f4f6 35%, #ffffff 55%, #f3e9ed 100%);
+  color-scheme: light;
+}
+
+html {
+  background: var(--lluvia-pearl);
+  color: var(--lluvia-charcoal);
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  font-family: var(--font-inter), system-ui, sans-serif;
+  min-height: 100vh;
+}
+
+:focus-visible {
+  outline: 2px solid var(--lluvia-crimson);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+@layer components {
+  /* Metallic gradient text — display sizes only (≥ 28px). A solid colour is
+     declared first so text stays legible if background-clip is unsupported. */
+  .metallic-text {
+    color: var(--lluvia-crimson);
+    background: linear-gradient(160deg, #a4133c 0%, #c9184a 40%, #e0466f 55%, #8d1236 80%, #590d22 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .surface-pearl {
+    background: var(--gradient-pearl);
+  }
+
+  .card {
+    @apply rounded-xl border border-white/70 bg-white/80 shadow-soft;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-[15px] font-medium text-white shadow-metallic transition;
+    background: linear-gradient(135deg, #8d1236 0%, #c9184a 45%, #a4133c 100%);
+  }
+  .btn-primary:hover {
+    filter: brightness(1.08);
+  }
+  .btn-primary:disabled {
+    @apply cursor-not-allowed opacity-60;
+    filter: none;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-metallic-crimson/40 bg-white/70 px-6 py-3 text-[15px] font-medium text-deep-burgundy transition hover:bg-white;
+  }
+
+  .input {
+    @apply w-full rounded-md border border-muted-rose/25 bg-white px-4 py-3 text-[15px] text-charcoal placeholder:text-muted-rose/70 focus:border-metallic-crimson focus:outline-none focus:ring-2 focus:ring-metallic-crimson/20;
+  }
+
+  .label {
+    @apply mb-1.5 block text-sm font-medium text-deep-burgundy;
+  }
+
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.18em] text-metallic-crimson;
+  }
+}
+
+/* Subtle falling raindrops on hero surfaces. Purely decorative. */
+@keyframes lluvia-drop {
+  0% { transform: translateY(-20px); opacity: 0; }
+  15% { opacity: 0.55; }
+  100% { transform: translateY(120px); opacity: 0; }
+}
+.raindrop {
+  position: absolute;
+  width: 6px;
+  height: 10px;
+  border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #ffd0db 45%, #ff9db5 100%);
+  animation: lluvia-drop 6s ease-in infinite;
+  pointer-events: none;
+}
+
+@keyframes lluvia-reveal {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+.ribbon-reveal {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: lluvia-reveal 1.4s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+  .raindrop { display: none; }
+  .ribbon-reveal { stroke-dashoffset: 0; }
+}
