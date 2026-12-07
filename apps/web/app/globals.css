@@ -80,6 +80,30 @@ body {
   .eyebrow {
     @apply text-xs font-semibold uppercase tracking-[0.18em] text-metallic-crimson;
   }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-medium text-deep-burgundy transition hover:bg-white/80 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-full border border-[#C1121F]/40 bg-white px-5 py-2.5 text-sm font-medium text-[#A30E19] transition hover:bg-[#FFF1F2] disabled:opacity-50;
+  }
+
+  .input-sm {
+    @apply rounded-md border border-muted-rose/25 bg-white px-3 py-2 text-sm text-charcoal placeholder:text-muted-rose/70 focus:border-metallic-crimson focus:outline-none focus:ring-2 focus:ring-metallic-crimson/20;
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-soft-blush px-2.5 py-0.5 text-xs font-medium text-deep-burgundy;
+  }
+
+  .chip-strong {
+    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-[#FBD5DE] px-2.5 py-0.5 text-xs font-semibold text-[#8D1236];
+  }
+
+  .chip-muted {
+    @apply inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-muted-rose/25 px-2.5 py-0.5 text-xs text-muted-rose;
+  }
 }
 
 /* Subtle falling raindrops on hero surfaces. Purely decorative. */

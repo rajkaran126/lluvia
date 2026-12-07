@@ -20,7 +20,13 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#F8F4F6"
-      }
+      },
+      "permissions": [
+        "android.permission.READ_CONTACTS"
+      ],
+      "blockedPermissions": [
+        "android.permission.WRITE_CONTACTS"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -38,7 +44,13 @@
           "backgroundColor": "#F8F4F6"
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "LLUVIA shows your contacts so you can choose who to add to your Circle. Only the people you pick are saved, and no one is messaged."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

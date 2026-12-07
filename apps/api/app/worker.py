@@ -18,11 +18,13 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import update
+from datetime import timedelta
+
+from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_engine, session_scope
-from app.models import AuditLog, Subscription
+from app.models import AuditLog, Contact, Occasion, Subscription
 
 log = logging.getLogger("lluvia.worker")
 
@@ -60,8 +62,27 @@ async def expire_cancelled_subscriptions(session: AsyncSession, now: datetime) -
     return len(rows)
 
 
+PURGE_AFTER = timedelta(days=30)
+
+
+async def purge_deleted_circle_records(session: AsyncSession, now: datetime) -> int:
+    """Permanently remove contacts and occasions deleted more than 30 days ago.
+
+    Deletion is soft at first so every device can sync the removal; after the grace period the data
+    is gone for good (cascades to preferences, group memberships and source links).
+    """
+    cutoff = now - PURGE_AFTER
+    occasions = await session.execute(
+        delete(Occasion).where(Occasion.deleted_at.is_not(None), Occasion.deleted_at < cutoff))
+    contacts = await session.execute(
+        delete(Contact).where(Contact.deleted_at.is_not(None), Contact.deleted_at < cutoff))
+    await session.commit()
+    return (occasions.rowcount or 0) + (contacts.rowcount or 0)
+
+
 JOBS: tuple[Job, ...] = (
     Job("expire_cancelled_subscriptions", interval_seconds=15 * 60, run=expire_cancelled_subscriptions),
+    Job("purge_deleted_circle_records", interval_seconds=6 * 60 * 60, run=purge_deleted_circle_records),
 )
 
 

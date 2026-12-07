@@ -28,7 +28,10 @@ RLS is enabled on **every** table in `public`. Policies give users their own row
   API, which enforces plan limits.
 - Subscriptions, entitlements, credit ledger: read-only for the owner. Only the server writes them,
   so a client cannot upgrade itself.
-- Audit logs: no client policies at all.
+- Circle tables (groups, members, preferences, source links, imports, duplicate dismissals): owner
+  only. Occasions and group memberships are also checked against contact ownership, so nobody can
+  attach an occasion to someone else's contact.
+- Idempotency keys and audit logs: no client policies at all.
 - Feature flags: readable by signed-in users.
 
 `pnpm db:check` proves these properties on an embedded Postgres in CI.
@@ -47,6 +50,13 @@ RLS is enabled on **every** table in `public`. Policies give users their own row
 `DELETE /api/v1/me` requires the body `{"confirm": "DELETE MY ACCOUNT"}`. With the service-role
 key, it deletes the Supabase auth user, which cascades to every row. Without it (local), it deletes
 the profile, which also cascades. An audit row is kept that has no actor and no personal content.
+
+## Uploads
+
+Contact files (`POST /contacts/imports/parse`) are read into memory and rejected above 2 MB; only
+the first 2,000 people are read (with a warning). They are parsed as text only (CSV / vCard),
+decoded as UTF-8 or UTF-16 with a Latin-1 fallback, and never written to disk or storage. Photos
+and free-text notes inside vCards are ignored.
 
 ## CORS
 

@@ -7,7 +7,7 @@ import uuid
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (
-    JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, Uuid, func,
+    JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid, func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, ENUM, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -39,6 +39,7 @@ class Profile(Base):
     preferred_language: Mapped[str] = mapped_column(String(8), default="en")
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
     avatar_url: Mapped[str | None] = mapped_column(Text)
+    country_code: Mapped[str | None] = mapped_column(String(2))
     onboarding_completed: Mapped[bool] = mapped_column(Boolean, default=False)
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, server_default=func.now())
@@ -102,9 +103,120 @@ class Contact(Base):
     ai_context_allowed: Mapped[bool] = mapped_column(Boolean, default=True)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    merged_into_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("contacts.id", ondelete="SET NULL"))
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+PREFERENCE_FIELDS = (
+    "languages", "channels", "interests", "hobbies", "favourite_colours", "favourite_foods", "gift_preferences",
+)
+
+
+class ContactPreferences(Base):
+    __tablename__ = "contact_preferences"
+    contact_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("contacts.id", ondelete="CASCADE"), primary_key=True)
+    languages: Mapped[list[str]] = mapped_column(StringList, default=list)
+    channels: Mapped[list[str]] = mapped_column(StringList, default=list)
+    interests: Mapped[list[str]] = mapped_column(StringList, default=list)
+    hobbies: Mapped[list[str]] = mapped_column(StringList, default=list)
+    favourite_colours: Mapped[list[str]] = mapped_column(StringList, default=list)
+    favourite_foods: Mapped[list[str]] = mapped_column(StringList, default=list)
+    gift_preferences: Mapped[list[str]] = mapped_column(StringList, default=list)
+    ai_allowed_fields: Mapped[list[str]] = mapped_column(StringList, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ContactGroup(Base):
+    __tablename__ = "contact_groups"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    __table_args__ = (UniqueConstraint("owner_id", "name"),)
+
+
+class ContactGroupMember(Base):
+    __tablename__ = "contact_group_members"
+    group_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("contact_groups.id", ondelete="CASCADE"), primary_key=True)
+    contact_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("contacts.id", ondelete="CASCADE"), primary_key=True)
+
+
+CONTACT_SOURCES = ("manual", "android_contacts", "ios_contacts", "browser_contact_picker", "google_contacts",
+                   "csv", "vcard")
+
+
+class ContactImportBatch(Base):
+    __tablename__ = "contact_import_batches"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(pg_enum(*CONTACT_SOURCES, name="contact_source"))
+    status: Mapped[str] = mapped_column(
+        pg_enum("previewing", "confirmed", "completed", "failed", "cancelled", name="import_status"),
+        default="previewing")
+    selected_count: Mapped[int] = mapped_column(Integer, default=0)
+    imported_count: Mapped[int] = mapped_column(Integer, default=0)
+    duplicate_count: Mapped[int] = mapped_column(Integer, default=0)
+    skipped_count: Mapped[int] = mapped_column(Integer, default=0)
+    idempotency_key: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    __table_args__ = (UniqueConstraint("owner_id", "idempotency_key"),)
+
+
+class ContactImportItem(Base):
+    __tablename__ = "contact_import_items"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    batch_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("contact_import_batches.id", ondelete="CASCADE"), index=True)
+    payload: Mapped[dict] = mapped_column(JsonDoc)
+    resolution: Mapped[str] = mapped_column(String(10), default="pending")
+    matched_contact_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("contacts.id", ondelete="SET NULL"))
+    created_contact_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("contacts.id", ondelete="SET NULL"))
+
+
+class ContactSourceLink(Base):
+    __tablename__ = "contact_source_links"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    contact_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("contacts.id", ondelete="CASCADE"), index=True)
+    source: Mapped[str] = mapped_column(pg_enum(*CONTACT_SOURCES, name="contact_source"))
+    external_id: Mapped[str | None] = mapped_column(Text)
+    import_batch_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("contact_import_batches.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ContactDuplicateDismissal(Base):
+    __tablename__ = "contact_duplicate_dismissals"
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    contact_a: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("contacts.id", ondelete="CASCADE"), primary_key=True)
+    contact_b: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("contacts.id", ondelete="CASCADE"), primary_key=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class IdempotencyKey(Base):
+    __tablename__ = "idempotency_keys"
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(128), primary_key=True)
+    endpoint: Mapped[str] = mapped_column(String(80))
+    response_status: Mapped[int] = mapped_column(Integer)
+    response_body: Mapped[dict] = mapped_column(JsonDoc)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
 class RecurrenceRule(Base):
@@ -130,6 +242,10 @@ class Occasion(Base):
         Uuid, ForeignKey("recurrence_rules.id", ondelete="SET NULL"))
     timezone: Mapped[str] = mapped_column(String(64), default="Asia/Kolkata")
     reminder_offsets_days: Mapped[list[int]] = mapped_column(IntList, default=lambda: [7, 1, 0])
+    recurrence: Mapped[str] = mapped_column(
+        pg_enum("none", "yearly", "monthly", "weekly", name="recurrence_freq"), default="yearly")
+    feb29_policy: Mapped[str] = mapped_column(pg_enum("feb28", "mar1", name="feb29_policy"), default="feb28")
+    notes: Mapped[str | None] = mapped_column(Text)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

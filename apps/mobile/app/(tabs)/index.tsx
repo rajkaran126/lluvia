@@ -94,7 +94,7 @@ function Home({ data, timezone }: { data: DashboardSummary; timezone?: string })
 
       <View style={{ flexDirection: "row", gap: 12 }}>
         <Stat icon="people" value={data.stats.circle_count} label="My Circle" onPress={() => router.push("/circle")} />
-        <Stat icon="calendar" value={data.stats.upcoming_count} label="Upcoming" onPress={() => router.push("/circle")} />
+        <Stat icon="calendar" value={data.stats.upcoming_count} label="Upcoming" onPress={() => router.push("/calendar")} />
         <Stat icon="paper-plane" value={data.stats.scheduled_count} label="Scheduled" onPress={() => router.push("/create")} />
       </View>
 
@@ -120,7 +120,7 @@ function Home({ data, timezone }: { data: DashboardSummary; timezone?: string })
           {data.upcoming_occasions.map((o) => (
             <View key={o.id} style={styles.row} accessible accessibilityLabel={`${o.title}, ${whenLabel(o.days_until)}`}>
               <LinearGradient {...theme.gradient("metallicRosePink")} style={styles.avatar}>
-                <Text style={styles.avatarText}>{o.contact_name.charAt(0)}</Text>
+                <Text style={styles.avatarText}>{(o.contact_name ?? o.title).charAt(0)}</Text>
               </LinearGradient>
               <Text style={[styles.body, { flex: 1 }]} numberOfLines={1}>{o.title}</Text>
               <Text style={[styles.subtle, o.days_until <= 3 && { color: theme.colors.metallicCrimson }]}>{whenLabel(o.days_until)}</Text>

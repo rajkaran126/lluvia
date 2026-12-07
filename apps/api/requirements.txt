@@ -8,3 +8,5 @@ aiosqlite==0.20.0
 PyJWT[crypto]==2.10.1
 httpx==0.28.1
 tzdata==2024.2
+phonenumbers==9.0.45
+python-multipart==0.0.34

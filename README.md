@@ -3,9 +3,10 @@
 A private personal-life, relationship and celebration ecosystem: journal, people you love, the
 occasions that matter, and beautiful ways to celebrate them. Not a social network.
 
-> **Status: Phase 1 (foundation) of the build plan.** Accounts, the dashboard, settings, the
-> shared design system and the data foundation work. Circle, Journal, AI and creation tools are
-> later phases. See [STATUS.md](STATUS.md) for the exact, item-by-item state.
+> **Status: Phases 1–2 of the build plan.** Accounts, the dashboard, settings, the shared design
+> system, **My Circle** (contacts, groups, imports with duplicate preview, merging), occasions and
+> the calendar work on web and mobile. Journal, AI and creation tools are later phases. See
+> [STATUS.md](STATUS.md) for the exact, item-by-item state.
 
 ## Repository layout
 
@@ -54,6 +55,10 @@ pnpm dev:web
 ```
 
 Open http://localhost:3000, choose **Sign in → Enter demo workspace**. API docs: http://localhost:8000/api/docs.
+
+> **Upgrading a Phase 1 checkout:** the local SQLite file is created once and never migrated.
+> Delete `apps/api/lluvia-dev.db` before starting the API so it is recreated with the Phase 2
+> tables (it only ever holds fictional demo data).
 
 ### Mobile
 

@@ -152,8 +152,8 @@ function Dashboard({ data, timezone }: { data: DashboardSummary; timezone?: stri
             <ul className="mt-4 divide-y divide-muted-rose/10">
               {data.upcoming_occasions.map((o) => (
                 <li key={o.id} className="flex items-center gap-4 py-3.5">
-                  <span className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-gradient-rose-pink font-display text-lg text-white">
-                    {o.contact_name.charAt(0)}
+                  <span aria-hidden="true" className="flex h-11 w-11 flex-none items-center justify-center rounded-full bg-gradient-rose-pink font-display text-lg text-white">
+                    {(o.contact_name ?? o.title).charAt(0)}
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium text-deep-burgundy">{o.title}</p>

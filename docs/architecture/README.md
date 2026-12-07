@@ -22,8 +22,9 @@
 - **The API** is the only writer for anything with business rules: plan limits, entitlements,
   billing state, audit logs, account deletion. Clients may read some of their own rows directly
   through RLS. They cannot insert contacts (limits are enforced in the API) or change subscriptions.
-- **The worker** runs periodic jobs. In Phase 1 that is one job: expiring cancelled subscriptions.
-  Reminders, AI queues and scheduled delivery join it in later phases.
+- **The worker** runs periodic jobs: expiring cancelled subscriptions, and permanently purging
+  contacts and occasions 30 days after they were deleted. Reminders, AI queues and scheduled
+  delivery join it in later phases.
 - **Shared packages** keep web and mobile consistent: one set of design tokens, one logo vector,
   one set of API types, one API client, one set of validation schemas.
 
@@ -46,6 +47,26 @@
 3. The API verifies the JWT. It creates the profile/workspace/subscription if missing (idempotent;
    the signup trigger normally does this), computes "today" in the profile's timezone, and returns
    the next occasion, 30-day list, stats, journal prompt and `is_demo_data`.
+
+## My Circle (Phase 2)
+
+**Writes go through the API.** Creating contacts, imports and merges all touch the plan limit, so
+the API is the only writer. RLS still isolates every Circle table per person, so a client that
+reads directly (for example Supabase Realtime) only ever sees its own rows.
+
+| Concern | How it works |
+| --- | --- |
+| Plan limit (Free 25, Plus 100) | Shared by manual creation, imports and merges. Every limit-sensitive write first takes a row lock on the person's profile (`SELECT … FOR UPDATE`), then counts and writes in one transaction. Two concurrent imports therefore can't both squeeze past the limit. An import is all-or-nothing: if it doesn't fit, nothing is written (`409 contact_limit_reached` with `used`, `limit` and `requested`). Archived contacts count; deleted ones don't. |
+| Retries | `POST /contacts`, `/contacts/merge` and `/contacts/imports/commit` accept an `Idempotency-Key`. The first response is stored (`idempotency_keys`, not readable by clients) and replayed, so a retry after a dropped connection can't create duplicates. |
+| Concurrent edits | Contacts, occasions and groups carry a `version`, bumped on every write by the API and by a database trigger. A `PATCH` must send the version it was based on, or it gets `409 version_conflict` with the current copy. The check and the write happen under a row lock. Web and mobile pin the version when an edit form opens and send only the fields the person changed. On a conflict they keep the edits on screen, load the newer copy and ask the person to save again. A change to an untouched field is never overwritten. |
+| Cross-device sync | When Supabase is configured, the web app subscribes to Realtime changes on `contacts`, `occasions`, `contact_groups` and `contact_group_members` (the migration adds them to the `supabase_realtime` publication) and refreshes affected views. Both apps also refetch on focus and reconnect, and the web header shows Offline / Saving / Up to date. There is no offline write queue yet: offline edits fail with a clear message and nothing is lost on the server. |
+| Phone numbers | Stored as E.164 using `phonenumbers`. The default region is the profile's country, else one derived from its timezone. Numbers that can't be parsed are kept as typed and flagged in the import preview. |
+| Duplicates | Strong match: the same normalised phone or email. Possible match: the same normalised name; this is a suggestion only and never merged automatically. "Not the same person" is remembered per pair. |
+| Merging | The person picks the main profile and, for fields that differ, which value to keep. Phones, emails, groups and occasions are combined. Notes are appended. Muse permissions take the stricter of the two (allowed only if all allowed; the intersection of allowed fields). Merged-away records are soft-deleted with `merged_into_id`. |
+| Importing into an existing contact | Adds missing details only; never overwrites anything the person saved. |
+| Import history | Each import keeps a batch row and, per person, only their name and which fields were imported — not their numbers or emails. |
+| Partial dates | Birthdays without a year are stored with year 1904 (a leap year, so 29 February is valid) and `year_known = false`. |
+| Calendar export | `GET /calendar/export.ics` returns titles and dates only (yearly `RRULE`s, with Feb-29 rules matching each occasion's policy). |
 
 ## Errors
 

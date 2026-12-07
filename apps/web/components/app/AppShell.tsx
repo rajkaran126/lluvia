@@ -10,6 +10,7 @@ import { MODULES } from "@/lib/modules";
 import { useEntitlements, useProfile } from "@/lib/queries";
 import { isDemoMode, signOut } from "@/lib/session";
 import { useRegisterWebDevice } from "@/lib/useRegisterWebDevice";
+import { useCircleRealtime, useSyncState } from "@/lib/useSync";
 
 const COLLAPSE_KEY = "lluvia.sidebar.collapsed";
 
@@ -123,9 +124,9 @@ function ProfileMenu({ name }: { name: string }) {
 
 function MobileNav() {
   const pathname = usePathname();
-  const items = MODULES.filter((m) => ["overview", "circle", "journal", "settings"].includes(m.slug));
+  const items = MODULES.filter((m) => ["overview", "circle", "calendar", "journal", "settings"].includes(m.slug));
   return (
-    <nav aria-label="Workspace" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-4 border-t border-muted-rose/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+    <nav aria-label="Workspace" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-muted-rose/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       {items.map((m) => {
         const Icon = Icons[m.icon];
         const active = m.href === "/app" ? pathname === "/app" : pathname.startsWith(m.href);
@@ -138,6 +139,19 @@ function MobileNav() {
         );
       })}
     </nav>
+  );
+}
+
+function SyncIndicator() {
+  const state = useSyncState();
+  const label = { offline: "Offline", saving: "Saving…", syncing: "Syncing…", synced: "Up to date" }[state];
+  const Icon = state === "offline" ? Icons.offline : state === "synced" ? Icons.check : Icons.sync;
+  return (
+    <span role="status" aria-live="polite" title={state === "offline" ? "Changes can't be saved until you're back online." : label}
+      className={`hidden items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs sm:inline-flex ${state === "offline" ? "bg-[#FFF1F2] font-medium text-[#A30E19]" : "text-muted-rose"}`}>
+      <Icon className={`h-3.5 w-3.5 ${state === "saving" || state === "syncing" ? "motion-safe:animate-spin" : ""}`} />
+      {label}
+    </span>
   );
 }
 
@@ -162,6 +176,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const profile = useProfile();
   const entitlements = useEntitlements();
   useRegisterWebDevice(profile.isSuccess);
+  useCircleRealtime(profile.isSuccess);
 
   useEffect(() => {
     try {
@@ -202,6 +217,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
           <div className="hidden md:block" />
           <div className="flex items-center gap-3">
+            <SyncIndicator />
             {isDemoMode && (
               <span className="whitespace-nowrap rounded-full border border-metallic-rose-gold/50 bg-soft-blush px-3 py-1 text-xs font-medium text-deep-burgundy">
                 Demo data
@@ -209,7 +225,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
             {plan && (
               <Link href="/app/settings#plan"
-                className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wider ${plan === "plus" ? "bg-gradient-crimson text-white" : "border border-muted-rose/25 text-muted-rose"}`}>
+                className={`hidden whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold uppercase tracking-wider sm:inline-block ${plan === "plus" ? "bg-gradient-crimson text-white" : "border border-muted-rose/25 text-muted-rose"}`}>
                 {plan === "plus" ? "Plus" : "Free plan"}
               </Link>
             )}

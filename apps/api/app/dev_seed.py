@@ -9,7 +9,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
-    Base, Contact, Occasion, Profile, RecurrenceRule, Subscription, UserPreferences,
+    Base, Contact, ContactGroup, ContactGroupMember, ContactSourceLink, Occasion, Profile, RecurrenceRule,
+    Subscription, UserPreferences,
 )
 from app.services.plans import ensure_plans
 
@@ -49,18 +50,27 @@ async def seed_demo(session: AsyncSession, today: date | None = None) -> None:
     session.add(yearly)
     await session.flush()
 
+    family = ContactGroup(owner_id=DEMO_USER_ID, name="Family")
+    session.add(family)
+    await session.flush()
+
+    # (name, relationship, occasion kind, title, days from today, years ago, phones, emails)
     people = [
-        ("Rohit Sharma (Demo)", "friend", "birthday", "Rohit's Birthday", 3, 27),
-        ("Meera Iyer (Demo)", "colleague", "custom", "Meera's Work Anniversary", 12, 3),
-        ("Amma (Demo)", "family", "birthday", "Amma's Birthday", 26, 58),
-        ("Kabir Rao (Demo)", "mentor", "birthday", "Kabir's Birthday", 75, 45),
+        ("Rohit Sharma (Demo)", "friend", "birthday", "Rohit's Birthday", 3, 27,
+         ["+919800000001"], ["rohit.demo@lluvia.test"]),
+        ("Meera Iyer (Demo)", "colleague", "custom", "Meera's Work Anniversary", 12, 3, ["+919800000002"], []),
+        ("Amma (Demo)", "family", "birthday", "Amma's Birthday", 26, 58, ["+919800000003"], []),
+        ("Kabir Rao (Demo)", "mentor", "birthday", "Kabir's Birthday", 75, 45, [], ["kabir.demo@lluvia.test"]),
     ]
-    for name, rel, kind, title, in_days, years in people:
+    for name, rel, kind, title, in_days, years, phones, emails in people:
         contact = Contact(owner_id=DEMO_USER_ID, display_name=name, first_name=name.split()[0],
-                          relationship_type=rel)
+                          relationship_type=rel, phones=phones, emails=emails)
         session.add(contact)
         await session.flush()
+        session.add(ContactSourceLink(contact_id=contact.id, source="manual"))
+        if rel == "family":
+            session.add(ContactGroupMember(group_id=family.id, contact_id=contact.id))
         session.add(Occasion(owner_id=DEMO_USER_ID, contact_id=contact.id, kind=kind, title=title,
                              occasion_date=_years_back(today + timedelta(days=in_days), years),
-                             recurrence_rule_id=yearly.id))
+                             recurrence_rule_id=yearly.id, timezone=DEMO_TIMEZONE))
     await session.commit()

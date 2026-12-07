@@ -101,8 +101,8 @@ class EntitlementsOut(BaseModel):
 
 class OccasionSummary(BaseModel):
     id: uuid.UUID
-    contact_id: uuid.UUID
-    contact_name: str
+    contact_id: uuid.UUID | None
+    contact_name: str | None
     kind: Literal["birthday", "anniversary", "custom"]
     title: str
     next_date: date

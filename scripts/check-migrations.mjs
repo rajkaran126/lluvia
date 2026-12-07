@@ -90,4 +90,39 @@ await db.query("update public.profiles set display_name = 'Renamed' where id = $
 const v2 = await one("select version, updated_at from public.profiles where id = $1", [other]);
 ok(v2.version === v.version + 1, "touch_row trigger bumps version");
 
+// ---- Phase 2: Circle -------------------------------------------------------
+const throws = async (fn) => { try { await fn(); return false; } catch { return true; } };
+const demoContact = (await one("select id from public.contacts where owner_id = $1 limit 1", [demo])).id;
+const otherOwnContact = (await one(
+  `insert into public.contacts (owner_id, display_name) values ($1, 'Other''s friend') returning id`, [other])).id;
+
+ok((await one("select count(*)::int n from public.occasions where recurrence = 'yearly'")).n === 4,
+  "existing occasions migrated to recurrence = yearly");
+ok(await throws(() => db.query(
+  `insert into public.occasions (owner_id, kind, title, occasion_date, recurrence) values ($1, 'custom', 'x', '2027-01-01', 'weekly')`,
+  [demo])), "occasions only allow yearly or one-time recurrence");
+ok(await as(demo, async () => (await one("select count(*)::int n from public.contact_groups")).n) === 1,
+  "RLS: demo sees own group");
+ok(await as(other, async () => (await one("select count(*)::int n from public.contact_group_members")).n) === 0,
+  "RLS: other user sees none of demo's group members");
+ok(await as(other, () => throws(() => db.query(
+  `insert into public.occasions (owner_id, contact_id, kind, title, occasion_date) values ($1, $2, 'birthday', 'x', '2000-01-01')`,
+  [other, demoContact]))), "RLS: cannot attach an occasion to someone else's contact");
+ok(!(await as(other, () => throws(() => db.query(
+  `insert into public.occasions (owner_id, contact_id, kind, title, occasion_date) values ($1, $2, 'birthday', 'x', '2000-01-01')`,
+  [other, otherOwnContact])))), "RLS: can attach an occasion to own contact");
+ok(await as(other, () => throws(() => db.query(
+  `insert into public.contact_duplicate_dismissals (owner_id, contact_a, contact_b) values ($1, $2, $3)`,
+  [other, ...[demoContact, otherOwnContact].sort()]))), "RLS: cannot dismiss a duplicate pair involving others' contacts");
+await db.query(`insert into public.idempotency_keys (owner_id, key, endpoint, response_status, response_body)
+  values ($1, 'secret-key-1', 'x', 200, '{}')`, [other]);
+ok(await as(other, async () => (await one("select count(*)::int n from public.idempotency_keys")).n) === 0,
+  "RLS: idempotency records are API-only");
+ok(await as(other, async () => (await one("select count(*)::int n from public.contact_import_batches")).n) === 0,
+  "RLS: import history is private");
+const g = await one("select id, version from public.contact_groups where owner_id = $1", [demo]);
+await db.query("update public.contact_groups set name = 'Family ♡' where id = $1", [g.id]);
+ok((await one("select version from public.contact_groups where id = $1", [g.id])).version === g.version + 1,
+  "contact_groups are versioned for sync");
+
 console.log(process.exitCode ? "\nDatabase checks FAILED." : "\nAll database checks passed.");

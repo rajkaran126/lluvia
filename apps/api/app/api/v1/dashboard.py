@@ -1,14 +1,14 @@
 from fastapi import APIRouter, Depends
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import current_profile, local_today
 from app.core.db import get_session
 from app.dev_seed import DEMO_USER_ID
-from app.models import Contact, Occasion, Profile, RecurrenceRule
+from app.models import Contact, Occasion, Profile
 from app.schemas import DashboardStats, DashboardSummary, OccasionSummary
 from app.services.entitlements import compute_entitlements
-from app.services.occasions import next_occurrence
+from app.services.occasions import next_for
 from app.services.prompts import prompt_for
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
@@ -26,15 +26,18 @@ async def dashboard_summary(profile: Profile = Depends(current_profile), session
     ) or 0
 
     rows = (await session.execute(
-        select(Occasion, Contact.display_name, RecurrenceRule.feb29_policy)
-        .join(Contact, Contact.id == Occasion.contact_id)
-        .outerjoin(RecurrenceRule, RecurrenceRule.id == Occasion.recurrence_rule_id)
-        .where(Occasion.owner_id == profile.id, Occasion.deleted_at.is_(None), Contact.deleted_at.is_(None))
+        select(Occasion, Contact.display_name)
+        .outerjoin(Contact, Contact.id == Occasion.contact_id)
+        .where(Occasion.owner_id == profile.id, Occasion.deleted_at.is_(None),
+               # Occasions of deleted or archived people stay out of the dashboard.
+               or_(Occasion.contact_id.is_(None), and_(Contact.deleted_at.is_(None), Contact.archived_at.is_(None))))
     )).all()
 
     upcoming: list[OccasionSummary] = []
-    for occasion, contact_name, feb29_policy in rows:
-        nxt = next_occurrence(occasion.occasion_date, today, feb29_policy or "feb28")
+    for occasion, contact_name in rows:
+        nxt = next_for(occasion.occasion_date, occasion.recurrence or "yearly", today, occasion.feb29_policy or "feb28")
+        if nxt is None:
+            continue
         days = (nxt - today).days
         if days <= UPCOMING_WINDOW_DAYS:
             upcoming.append(OccasionSummary(

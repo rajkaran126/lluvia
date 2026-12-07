@@ -13,6 +13,7 @@ declare
   c_amma uuid := gen_random_uuid();
   c_kabir uuid := gen_random_uuid();
   yearly uuid := gen_random_uuid();
+  family uuid := gen_random_uuid();
 begin
   if exists (select 1 from auth.users where id = demo_id) then
     raise notice 'Demo user already seeded';
@@ -43,6 +44,9 @@ begin
 
   insert into public.contact_source_links (contact_id, source) values
     (c_rohit, 'manual'), (c_meera, 'manual'), (c_amma, 'manual'), (c_kabir, 'manual');
+
+  insert into public.contact_groups (id, owner_id, name) values (family, demo_id, 'Family');
+  insert into public.contact_group_members (group_id, contact_id) values (family, c_amma);
 
   -- Dates are relative to "today" so the dashboard always has upcoming items.
   insert into public.occasions (owner_id, contact_id, kind, title, occasion_date, recurrence_rule_id) values
