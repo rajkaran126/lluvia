@@ -1,6 +1,8 @@
 import * as SecureStore from "expo-secure-store";
 import { DEV_DEMO_TOKEN } from "@lluvia/config";
+import { journalSync } from "@/lib/journalSync";
 import { isSupabaseConfigured, supabase } from "@/lib/supabase";
+import { forgetVaultOnDevice } from "@/lib/vault";
 
 const DEMO_KEY = "lluvia.demo-session";
 
@@ -24,6 +26,9 @@ export async function hasSession(): Promise<boolean> {
 
 export async function signOut() {
   await SecureStore.deleteItemAsync("lluvia.device.id");
+  // Unsynced diary changes, queued files and the Vault's biometric key copy don't outlive the session.
+  try { await journalSync().clearAll(); } catch { /* storage unavailable */ }
+  try { await forgetVaultOnDevice(); } catch { /* ignore */ }
   if (isDemoMode) {
     await SecureStore.deleteItemAsync(DEMO_KEY);
     return;

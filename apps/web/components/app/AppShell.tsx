@@ -10,7 +10,20 @@ import { MODULES } from "@/lib/modules";
 import { useEntitlements, useProfile } from "@/lib/queries";
 import { isDemoMode, signOut } from "@/lib/session";
 import { useRegisterWebDevice } from "@/lib/useRegisterWebDevice";
-import { useCircleRealtime, useSyncState } from "@/lib/useSync";
+import { useCircleRealtime, useJournalSync, usePendingJournalChanges, useSyncState } from "@/lib/useSync";
+import { VaultProvider } from "@/lib/vault";
+
+/**
+ * Registers public/sw.js so My Journal opens without a connection. Production builds only (or with
+ * NEXT_PUBLIC_ENABLE_SW=1): in development it would serve stale bundles over hot reload.
+ */
+function useOfflineShell() {
+  useEffect(() => {
+    const enabled = process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_ENABLE_SW === "1";
+    if (!enabled || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => { /* offline opening just won't work */ });
+  }, []);
+}
 
 const COLLAPSE_KEY = "lluvia.sidebar.collapsed";
 
@@ -144,10 +157,15 @@ function MobileNav() {
 
 function SyncIndicator() {
   const state = useSyncState();
-  const label = { offline: "Offline", saving: "Saving…", syncing: "Syncing…", synced: "Up to date" }[state];
+  const pending = usePendingJournalChanges();
+  const label = {
+    offline: pending ? `Offline · ${pending} saved on this device` : "Offline",
+    saving: "Saving…", syncing: "Syncing…", pending: `${pending} waiting to sync`, synced: "Up to date",
+  }[state];
   const Icon = state === "offline" ? Icons.offline : state === "synced" ? Icons.check : Icons.sync;
   return (
-    <span role="status" aria-live="polite" title={state === "offline" ? "Changes can't be saved until you're back online." : label}
+    <span role="status" aria-live="polite"
+      title={state === "offline" ? "Diary writing is kept on this device and syncs when you're back online. Other changes need a connection." : label}
       className={`hidden items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs sm:inline-flex ${state === "offline" ? "bg-[#FFF1F2] font-medium text-[#A30E19]" : "text-muted-rose"}`}>
       <Icon className={`h-3.5 w-3.5 ${state === "saving" || state === "syncing" ? "motion-safe:animate-spin" : ""}`} />
       {label}
@@ -177,6 +195,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const entitlements = useEntitlements();
   useRegisterWebDevice(profile.isSuccess);
   useCircleRealtime(profile.isSuccess);
+  useJournalSync(profile.isSuccess);
+  useOfflineShell();
 
   useEffect(() => {
     try {
@@ -202,6 +222,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   const plan = entitlements.data?.plan;
+  // The Journal keeps working offline (local drafts); other areas need the API.
+  const offlineCapable = pathname.startsWith("/app/journal");
 
   return (
     <div className="flex min-h-screen bg-gradient-pearl">
@@ -233,10 +255,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </header>
         <main id="workspace" className="flex-1 px-5 pb-28 pt-8 md:px-8 md:pb-12">
-          {profile.isError && !(profile.error instanceof ApiError && profile.error.status === 401) ? (
+          {profile.isError && !(profile.error instanceof ApiError && profile.error.status === 401)
+            && !(offlineCapable && profile.error instanceof ApiError && profile.error.code === "network_unavailable") ? (
             <ApiUnavailable onRetry={() => profile.refetch()} />
           ) : (
-            children
+            <VaultProvider>{children}</VaultProvider>
           )}
         </main>
       </div>

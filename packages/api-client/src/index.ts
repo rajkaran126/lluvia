@@ -1,5 +1,6 @@
 import type {
   ApiErrorBody,
+  Attachment,
   BulkActionName,
   CalendarQuery,
   CalendarRange,
@@ -14,6 +15,11 @@ import type {
   DeviceRegistration,
   DuplicateSuggestion,
   Entitlements,
+  Entry,
+  EntryCreate,
+  EntryListQuery,
+  EntryPage,
+  EntryUpdate,
   HealthStatus,
   ImportBatch,
   ImportCandidate,
@@ -21,14 +27,26 @@ import type {
   ImportPreview,
   ImportSource,
   ImportSummary,
+  JournalCalendar,
+  JournalCategory,
+  JournalNotebook,
   MergeRequest,
+  MoodCreate,
+  MoodOverview,
+  MoodRecord,
+  MoodUpdate,
   Occasion,
   OccasionCreate,
   OccasionUpdate,
+  OnThisDay,
   ParsedFile,
   Profile,
   ProfileUpdate,
+  TagCount,
   UserPreferences,
+  VaultKeyMaterial,
+  VaultRewrap,
+  VaultStatus,
 } from "@lluvia/contracts";
 
 export class ApiError extends Error {
@@ -133,6 +151,8 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
       updatePreferences: (patch: Partial<UserPreferences>) =>
         request<UserPreferences>("PATCH", "/me/preferences", patch),
       entitlements: () => request<Entitlements>("GET", "/me/entitlements"),
+      /** Zip of everything LLUVIA stores about the account. */
+      exportData: async () => (await send("GET", "/me/export", undefined, undefined, "application/zip")).blob(),
     },
     dashboard: {
       summary: () => request<DashboardSummary>("GET", "/dashboard/summary"),
@@ -191,6 +211,56 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
       range: (query: CalendarQuery = {}) => request<CalendarRange>("GET", `/calendar${queryString(query as Query)}`),
       /** iCalendar text of all active occasions (titles and dates only). */
       exportIcs: async () => (await send("GET", "/calendar/export.ics", undefined, undefined, "text/calendar")).text(),
+    },
+    journal: {
+      notebooks: () => request<JournalNotebook[]>("GET", "/journal/journals"),
+      createNotebook: (name: string, colour?: string | null) =>
+        request<JournalNotebook>("POST", "/journal/journals", { name, colour: colour ?? null }),
+      updateNotebook: (journalId: string, patch: { version: number; name?: string; colour?: string | null; sort_order?: number }) =>
+        request<JournalNotebook>("PATCH", `/journal/journals/${id(journalId)}`, patch),
+      removeNotebook: (journalId: string) => request<void>("DELETE", `/journal/journals/${id(journalId)}`),
+      categories: () => request<JournalCategory[]>("GET", "/journal/categories"),
+      createCategory: (name: string) => request<JournalCategory>("POST", "/journal/categories", { name }),
+      renameCategory: (categoryId: string, name: string, version: number) =>
+        request<JournalCategory>("PATCH", `/journal/categories/${id(categoryId)}`, { name, version }),
+      removeCategory: (categoryId: string) => request<void>("DELETE", `/journal/categories/${id(categoryId)}`),
+      entries: (query: EntryListQuery = {}) =>
+        request<EntryPage>("GET", `/journal/entries${queryString(query as Query)}`),
+      entry: (entryId: string) => request<Entry>("GET", `/journal/entries/${id(entryId)}`),
+      /** Safe to retry with the same body.id: returns the stored entry instead of a duplicate. */
+      create: (body: EntryCreate) => request<Entry>("POST", "/journal/entries", body),
+      update: (entryId: string, patch: EntryUpdate) => request<Entry>("PATCH", `/journal/entries/${id(entryId)}`, patch),
+      remove: (entryId: string) => request<void>("DELETE", `/journal/entries/${id(entryId)}`),
+      calendar: (start: string, end: string) =>
+        request<JournalCalendar>("GET", `/journal/calendar${queryString({ start, end })}`),
+      tags: () => request<TagCount[]>("GET", "/journal/tags"),
+      onThisDay: (date?: string) => request<OnThisDay>("GET", `/journal/on-this-day${queryString({ date })}`),
+      /** `form`: file, kind ("photo"|"audio"), optional id, duration_ms, encrypted, encryption_nonce, mime_type. */
+      upload: (entryId: string, form: FormData) =>
+        request<Attachment>("POST", `/journal/entries/${id(entryId)}/attachments`, form),
+      attachment: (attachmentId: string) => request<Attachment>("GET", `/journal/attachments/${id(attachmentId)}`),
+      updateAttachment: (attachmentId: string, patch: { transcript?: string | null; sort_order?: number }) =>
+        request<Attachment>("PATCH", `/journal/attachments/${id(attachmentId)}`, patch),
+      removeAttachment: (attachmentId: string) => request<void>("DELETE", `/journal/attachments/${id(attachmentId)}`),
+      /** Zip of selected (or all) entries. Vault entries stay encrypted inside it. */
+      exportZip: async (entryIds?: string[], media = true) =>
+        (await send("GET", `/journal/export${queryString({ ids: entryIds?.join(","), media })}`, undefined, undefined,
+          "application/zip")).blob(),
+    },
+    moods: {
+      list: (start: string, end: string) => request<MoodRecord[]>("GET", `/journal/moods${queryString({ start, end })}`),
+      record: (body: MoodCreate) => request<MoodRecord>("POST", "/journal/moods", body),
+      update: (moodId: string, patch: MoodUpdate) => request<MoodRecord>("PATCH", `/journal/moods/${id(moodId)}`, patch),
+      remove: (moodId: string) => request<void>("DELETE", `/journal/moods/${id(moodId)}`),
+      overview: (start: string, end: string) =>
+        request<MoodOverview>("GET", `/journal/moods/overview${queryString({ start, end })}`),
+    },
+    vault: {
+      status: () => request<VaultStatus>("GET", "/journal/vault"),
+      setUp: (material: VaultKeyMaterial) => request<VaultStatus>("POST", "/journal/vault", material),
+      rewrap: (body: VaultRewrap) => request<VaultStatus>("PUT", "/journal/vault", body),
+      /** Irreversible: erases every Vault entry. Only for someone who has lost both passphrase and recovery code. */
+      reset: () => request<void>("POST", "/journal/vault/reset", { confirm: "ERASE MY VAULT" }),
     },
   };
 }

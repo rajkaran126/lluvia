@@ -125,4 +125,68 @@ await db.query("update public.contact_groups set name = 'Family ♡' where id = 
 ok((await one("select version from public.contact_groups where id = $1", [g.id])).version === g.version + 1,
   "contact_groups are versioned for sync");
 
+// ---- Phase 3: Journal ------------------------------------------------------
+const demoJournal = (await one(
+  `insert into public.journals (owner_id, name, is_default) values ($1, 'My Journal', true) returning id`, [demo])).id;
+const entryId = "22222222-2222-4222-8222-222222222222";
+await db.query(`insert into public.journal_entries (id, owner_id, journal_id, title, body, body_text, entry_date)
+  values ($1, $2, $3, 'Private', '{"type":"doc","content":[]}', 'secret words', '2026-12-01')`, [entryId, demo, demoJournal]);
+await db.query(`insert into public.mood_records (id, owner_id, mood, recorded_at, local_date)
+  values (gen_random_uuid(), $1, 'calm', now(), '2026-12-01')`, [demo]);
+await db.query(`insert into public.journal_attachments (owner_id, entry_id, kind, mime_type, size_bytes, storage_path)
+  values ($1, $2, 'photo', 'image/jpeg', 10, 'x/y.jpg')`, [demo, entryId]);
+await db.query(`insert into public.vault_keys (owner_id, key_id, algorithm, passphrase_kdf, wrapped_key_passphrase,
+  wrapped_key_passphrase_nonce, recovery_kdf, wrapped_key_recovery, wrapped_key_recovery_nonce)
+  values ($1, gen_random_uuid(), 'xchacha20poly1305', '{}', 'w', 'n', '{}', 'w', 'n')`, [demo]);
+
+ok(await as(demo, async () => (await one("select count(*)::int n from public.journal_entries")).n) === 1,
+  "RLS: demo sees own diary entry");
+for (const t of ["journal_entries", "journals", "mood_records", "journal_attachments", "vault_keys"]) {
+  ok(await as(other, async () => (await one(`select count(*)::int n from public.${t}`)).n) === 0,
+    `RLS: other user sees none of demo's ${t}`);
+}
+ok(await as(other, async () => !(await db.query(`update public.journal_entries set title = 'pwned'`)).affectedRows),
+  "RLS: cannot edit someone else's diary");
+ok(await as(other, () => throws(() => db.query(
+  `insert into public.journal_entries (id, owner_id, journal_id, entry_date) values (gen_random_uuid(), $1, $2, '2026-12-01')`,
+  [other, demoJournal]))), "RLS: cannot file an entry into someone else's journal");
+ok(await as(other, () => throws(() => db.query(
+  `insert into public.journal_entries (id, owner_id, entry_type, letter_recipient_contact_id, entry_date)
+   values (gen_random_uuid(), $1, 'unsent_letter', $2, '2026-12-01')`, [other, demoContact]))),
+  "RLS: a letter cannot name someone else's contact");
+ok(await as(other, () => throws(() => db.query(
+  `insert into public.mood_records (id, owner_id, mood, recorded_at, local_date, entry_id)
+   values (gen_random_uuid(), $1, 'happy', now(), '2026-12-01', $2)`, [other, entryId]))),
+  "RLS: a mood cannot link to someone else's entry");
+ok(!(await as(other, () => throws(() => db.query(
+  `insert into public.journal_entries (id, owner_id, entry_date, body_text) values (gen_random_uuid(), $1, '2026-12-01', 'mine')`,
+  [other])))), "RLS: can write an entry of one's own");
+ok(await as(demo, () => throws(() => db.query(
+  `insert into public.journal_attachments (owner_id, entry_id, kind, mime_type, size_bytes, storage_path)
+   values ($1, $2, 'photo', 'image/jpeg', 1, 'a')`, [demo, entryId]))),
+  "RLS: attachments are written only by the API (quota + processing)");
+ok(await as(demo, async () => !(await db.query(`update public.vault_keys set wrapped_key_passphrase = 'x'`)).affectedRows),
+  "RLS: Vault keys are changed only through the API");
+ok(await throws(() => db.query(
+  `insert into public.journal_entries (id, owner_id, entry_date, is_vault, vault_ciphertext, vault_nonce, vault_key_id, title)
+   values (gen_random_uuid(), $1, '2026-12-01', true, 'c', 'n', gen_random_uuid(), 'leaked title')`, [demo])),
+  "Vault entries cannot carry a plaintext title");
+ok(await throws(() => db.query(
+  `insert into public.journal_entries (id, owner_id, entry_date, is_vault, vault_ciphertext, vault_nonce, vault_key_id, ai_allowed)
+   values (gen_random_uuid(), $1, '2026-12-01', true, 'c', 'n', gen_random_uuid(), true)`, [demo])),
+  "Vault entries can never be opened to AI");
+ok(!(await throws(() => db.query(
+  `insert into public.journal_entries (id, owner_id, entry_date, is_vault, vault_ciphertext, vault_nonce, vault_key_id)
+   values (gen_random_uuid(), $1, '2026-12-01', true, 'c', 'n', gen_random_uuid())`, [demo]))),
+  "Vault entry holding only ciphertext is accepted");
+ok((await one("select ai_allowed from public.journal_entries where id = $1", [entryId])).ai_allowed === false,
+  "entry-level AI access defaults OFF");
+ok(await throws(() => db.query(
+  `insert into public.mood_records (id, owner_id, mood, recorded_at, local_date) values (gen_random_uuid(), $1, 'custom', now(), '2026-12-01')`,
+  [demo])), "a custom mood needs a label");
+const e = await one("select version from public.journal_entries where id = $1", [entryId]);
+await db.query("update public.journal_entries set title = 'Edited' where id = $1", [entryId]);
+ok((await one("select version from public.journal_entries where id = $1", [entryId])).version === e.version + 1,
+  "journal entries are versioned for sync");
+
 console.log(process.exitCode ? "\nDatabase checks FAILED." : "\nAll database checks passed.");

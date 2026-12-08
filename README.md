@@ -3,9 +3,11 @@
 A private personal-life, relationship and celebration ecosystem: journal, people you love, the
 occasions that matter, and beautiful ways to celebrate them. Not a social network.
 
-> **Status: Phases 1–2 of the build plan.** Accounts, the dashboard, settings, the shared design
-> system, **My Circle** (contacts, groups, imports with duplicate preview, merging), occasions and
-> the calendar work on web and mobile. Journal, AI and creation tools are later phases. See
+> **Status: Phases 1–3 of the build plan.** Accounts, the dashboard, settings, the shared design
+> system, **My Circle** (contacts, groups, imports with duplicate preview, merging), occasions, the
+> calendar and **My Journal** (offline-first diary with photos, voice notes, moods, letters, the
+> client-side encrypted Private Vault and export) work on web and mobile. Reminders, AI and creation
+> tools are later phases. The mobile app has not yet been run on a device. See
 > [STATUS.md](STATUS.md) for the exact, item-by-item state.
 
 ## Repository layout
@@ -56,9 +58,13 @@ pnpm dev:web
 
 Open http://localhost:3000, choose **Sign in → Enter demo workspace**. API docs: http://localhost:8000/api/docs.
 
-> **Upgrading a Phase 1 checkout:** the local SQLite file is created once and never migrated.
-> Delete `apps/api/lluvia-dev.db` before starting the API so it is recreated with the Phase 2
-> tables (it only ever holds fictional demo data).
+> **Upgrading an earlier checkout:** the local SQLite file is created once and never migrated.
+> Delete `apps/api/lluvia-dev.db` before starting the API so it is recreated with the current
+> tables (it only ever holds fictional demo data). Journal files are stored under
+> `apps/api/.media` in development.
+>
+> **Offline web app:** the service worker registers only in a production build (`pnpm build:web`
+> then `pnpm --filter @lluvia/web start`), or in dev with `NEXT_PUBLIC_ENABLE_SW=1`.
 
 ### Mobile
 
@@ -83,6 +89,10 @@ binaries are produced by this repo.
 3. Set the values from [.env.example](.env.example) in each app's env file:
    - API: `DATABASE_URL` (Postgres), `SUPABASE_URL` or `SUPABASE_JWT_SECRET`, `APP_ENV=production`,
      `AUTH_DEV_BYPASS=false`, `DEV_AUTO_SEED=false`, optional `SUPABASE_SERVICE_ROLE_KEY` (server only).
+   - API media: the journal migration creates the private `journal-media` bucket. With
+     `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and a Postgres `DATABASE_URL`, photos and voice notes
+     are stored there; outside development, uploads are refused until this is set. (The Supabase storage
+     adapter hasn't been run against a real project yet.)
    - Web/mobile: the project URL and **anon** key only.
 4. For Google sign-in on the web, enable the Google provider in Supabase Auth and add
    `<site>/auth/callback` to the redirect allow-list.
@@ -95,6 +105,7 @@ Once Supabase is configured, demo mode switches off automatically on web and mob
 | --- | --- |
 | `pnpm test:api` | API tests (pytest, SQLite) |
 | `pnpm db:check` | Applies migrations + seed to an embedded Postgres and checks triggers and RLS isolation |
+| `pnpm --filter @lluvia/vault-crypto test` | Private Vault encryption tests (round trips, wrong passphrase/recovery code, tampering) |
 | `pnpm typecheck` | TypeScript for web and mobile |
 | `pnpm build:web` | Production build of the web app |
 | `pnpm --filter @lluvia/mobile doctor` | Expo dependency/config checks |

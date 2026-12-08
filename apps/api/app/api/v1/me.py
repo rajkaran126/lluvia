@@ -1,15 +1,19 @@
+from datetime import date
+
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import current_profile, local_today
 from app.core.config import Settings, get_settings
 from app.core.db import get_session
+from app.core.errors import ApiError
 from app.models import AuditLog, Profile, UserPreferences, utcnow
 from app.schemas import (
     AccountDeletionRequest, EntitlementsOut, NotificationPreferences, PreferencesOut, PreferencesUpdate,
     ProfileOut, ProfileUpdate,
 )
 from app.services.entitlements import compute_entitlements
+from app.services.media import get_media_store
 from app.services.supabase_admin import delete_supabase_auth_user
 
 router = APIRouter(prefix="/me", tags=["profile"])
@@ -45,6 +49,9 @@ def _prefs_out(prefs: UserPreferences) -> PreferencesOut:
         hide_journal_previews=prefs.hide_journal_previews,
         reduce_motion=prefs.reduce_motion,
         journal_ai_enabled=prefs.journal_ai_enabled,
+        on_this_day_enabled=prefs.on_this_day_enabled,
+        on_this_day_excluded_dates=sorted(date.fromisoformat(d) for d in prefs.on_this_day_excluded_dates or []),
+        vault_auto_lock_minutes=prefs.vault_auto_lock_minutes,
     )
 
 
@@ -62,7 +69,11 @@ async def update_preferences(
 ):
     prefs = await session.get(UserPreferences, profile.id)
     changes = patch.model_dump(exclude_unset=True)
+    if "on_this_day_excluded_dates" in changes:
+        changes["on_this_day_excluded_dates"] = sorted({d.isoformat() for d in changes["on_this_day_excluded_dates"] or []})
     for field, value in changes.items():
+        if value is None:
+            raise ApiError(422, "validation_failed", f"{field} can't be empty.")
         setattr(prefs, field, value)
     if changes:
         prefs.version += 1
@@ -86,6 +97,13 @@ async def delete_me(
     deleted directly, which cascades the same way.
     """
     user_id = profile.id
+    # Diary photos and voice notes live outside the database; remove them first.
+    try:
+        store = get_media_store()
+    except ApiError:  # media storage not configured on this server, so no files were ever stored
+        store = None
+    if store is not None:
+        await store.delete_owner(user_id)
     if settings.supabase_url and settings.supabase_service_role_key:
         await delete_supabase_auth_user(settings, user_id)
     else:

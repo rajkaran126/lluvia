@@ -23,7 +23,7 @@
   billing state, audit logs, account deletion. Clients may read some of their own rows directly
   through RLS. They cannot insert contacts (limits are enforced in the API) or change subscriptions.
 - **The worker** runs periodic jobs: expiring cancelled subscriptions, and permanently purging
-  contacts and occasions 30 days after they were deleted. Reminders, AI queues and scheduled
+  contacts, occasions and diary tombstones 30 days after they were deleted. Reminders, AI queues and scheduled
   delivery join it in later phases.
 - **Shared packages** keep web and mobile consistent: one set of design tokens, one logo vector,
   one set of API types, one API client, one set of validation schemas.
@@ -67,6 +67,22 @@ reads directly (for example Supabase Realtime) only ever sees its own rows.
 | Import history | Each import keeps a batch row and, per person, only their name and which fields were imported — not their numbers or emails. |
 | Partial dates | Birthdays without a year are stored with year 1904 (a leap year, so 29 February is valid) and `year_known = false`. |
 | Calendar export | `GET /calendar/export.ics` returns titles and dates only (yearly `RRULE`s, with Feb-29 rules matching each occasion's policy). |
+
+## My Journal (Phase 3)
+
+| Concern | How it works |
+| --- | --- |
+| Document format | Entry bodies are a small structured document (paragraphs, headings 1–3, bullet/numbered/task lists, quotes, rules, hard breaks, bold/italic/underline, attachment references). The API whitelists node types and attributes (`services/journal_doc.py`) and rejects anything else, so HTML never enters the database. The web editor is TipTap with the same node set; the phone uses a block editor (`apps/mobile/lib/blocks.ts`) that writes untouched blocks back byte-for-byte. |
+| Offline-first writing | Every change is saved on the device first, then synced by a queue: IndexedDB on the web (`apps/web/lib/journalSync.ts`, one sync at a time across tabs via the Web Locks API), and an XChaCha20-Poly1305-encrypted outbox file on the phone (`apps/mobile/lib/journalSync.ts`, key in SecureStore). Entry IDs are UUIDs generated on the device, so a retried create is idempotent. A record is removed from the queue only if it wasn't edited again while its request was in flight. |
+| Conflicts | Each edit is based on the version the editor loaded. A `409 version_conflict` (or a 404/`entry_deleted` for an entry deleted elsewhere) never overwrites: the server copy stays and the local edits are saved as a new "conflicted copy" entry (re-encrypted under its new ID for Vault entries). If the 409's current copy already equals what was sent (a retry of a request that did succeed), it counts as synced. |
+| Files | `POST /journal/entries/{id}/attachments` (multipart). Photos are re-encoded server-side (EXIF/GPS stripped, thumbnail made); voice notes are type- and magic-byte-checked. Files are served by signed URLs that expire after 30 minutes: HMAC-signed `/api/v1/media/...` URLs from the local store in development, Supabase Storage signed URLs in production. Uploads don't change the entry's version, so adding a photo can't make an open editor conflict. |
+| Deletion | Deleting an entry wipes its words and files immediately and leaves an empty tombstone so other devices learn about it; the worker removes tombstones after 30 days. |
+| Letters | Future letters are sealed by `unlock_at`: until then the API returns the entry with `sealed: true` and no content. This is access control, not cryptography. |
+| Private Vault | `packages/vault-crypto`, shared by web and mobile. A random 256-bit Vault key encrypts each entry's payload (title, body, tags, letter recipient, transcripts) and each file with XChaCha20-Poly1305; the entry or file ID is the associated data, so ciphertext can't be swapped between records. The key is wrapped twice: under a scrypt-derived key from the passphrase, and under an HKDF-derived key from a 160-bit recovery code. The server stores only the wrapped keys, KDF parameters and ciphertext (`vault_keys`, `journal_entries.vault_*`). Changing the passphrase or recovery code re-wraps the same key; no entries are re-encrypted. |
+| Vault on devices | The unwrapped key lives in memory only and is wiped on lock (manual, auto-lock timer, app backgrounded on the phone, sign-out). On the phone, biometric unlock stores a copy of the key in SecureStore with `requireAuthentication`; it is bound to the Vault's `key_id` and deleted if the Vault is reset elsewhere. |
+| Moods | `mood_records`: self-reported mood, optional 1–5 intensity, custom label and note, optionally linked to an entry. The overview endpoint returns counts and averages only. |
+| Export | `GET /journal/export` (diary) and `GET /me/export` (everything) stream a zip: Markdown + JSON per entry, optional media, and Vault entries/files still encrypted with the wrapped key material. |
+| Web offline shell | `public/sw.js` caches built static assets and journal page navigations (network first) and never caches API responses. It registers only in production builds or with `NEXT_PUBLIC_ENABLE_SW=1`; sign-out deletes its caches. |
 
 ## Errors
 

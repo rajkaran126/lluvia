@@ -11,17 +11,17 @@ const DROPS = [
 
 const PILLARS = [
   {
-    id: "journal", eyebrow: "LLUVIA Journal", title: "Some moments are meant just for you.",
+    id: "journal", status: "Available on the web", eyebrow: "LLUVIA Journal", title: "Some moments are meant just for you.",
     body: "A calm, distraction-free diary for daily entries, gratitude, dreams, travel and unsent letters. Add photos and voice notes, record how you feel, and write even when you're offline. AI help is off until you choose to turn it on.",
-    points: ["Rich, autosaving editor", "Mood calendar — your words, never a diagnosis", "Letters to your future self", "Diary lock and Private Vault"],
+    points: ["Rich, autosaving editor", "Mood calendar — your words, never a diagnosis", "Letters to your future self", "Private Vault, encrypted on your device"],
   },
   {
-    id: "circle", eyebrow: "LLUVIA Circle", title: "Remember the people who matter.",
+    id: "circle", status: "Rolling out", eyebrow: "LLUVIA Circle", title: "Remember the people who matter.",
     body: "Keep birthdays, anniversaries, favourite things and shared moments for everyone you love — whether or not they ever use LLUVIA. Add people by hand on any device, or import from your phone's contacts in the Android and iOS apps.",
     points: ["Relationship profiles and occasions", "Duplicate-aware imports with a preview", "Gentle reminders before every occasion", "You decide what AI can see, per person"],
   },
   {
-    id: "celebrate", eyebrow: "Wishes · Moments · Gifts", title: "Turn occasions into experiences.",
+    id: "celebrate", status: "Rolling out", eyebrow: "Wishes · Moments · Gifts", title: "Turn occasions into experiences.",
     body: "Write a heartfelt greeting in your language and your voice, design a card, or build an interactive surprise website with a virtual cake, a memory timeline and a gift reveal — then share it in a tap.",
     points: ["Greetings in 11+ languages", "Card studio and surprise pages", "Share to WhatsApp, email or a private link", "Time capsules that open on a future date"],
   },
@@ -35,10 +35,10 @@ const STEPS = [
 
 const FAQ = [
   ["Do the people in my Circle need LLUVIA?", "No. LLUVIA is useful on its own. Contacts never need an account, and importing someone never means they've agreed to receive automated messages."],
-  ["Is my journal end-to-end encrypted?", "Standard journal entries are private to your account, protected by access controls and encrypted in transit and at rest — but that is not end-to-end encryption. The Private Vault, which arrives with the Journal, will encrypt entries on your device before upload, so our servers cannot read them. If you lose your Vault recovery key, those entries cannot be recovered."],
+  ["Is my journal end-to-end encrypted?", "Standard journal entries are private to your account, protected by access controls and encrypted in transit and at rest — but that is not end-to-end encryption. The Private Vault encrypts entries on your device before upload, so our servers store only ciphertext they cannot read. If you forget your Vault passphrase and lose your recovery code, those entries cannot be recovered by anyone — including us."],
   ["Does AI read my diary?", "Not unless you ask it to. Journal AI is off by default, works only on entries you select, and Vault entries are never processed on our servers. Your diary is never used for advertising or model training."],
   ["Is there really no advertising?", "None, on any plan. LLUVIA is funded by an optional ₹49/month Plus subscription."],
-  ["Will I lose my diary if I stop paying?", "No. Your entries stay yours and only premium-only features pause. You can delete your account at any time today; full data export arrives with the Journal."],
+  ["Will I lose my diary if I stop paying?", "No. Your entries stay yours and only premium-only features pause. You can export your diary or all your data, or delete your account, at any time on every plan."],
 ];
 
 export default function LandingPage() {
@@ -70,8 +70,8 @@ export default function LandingPage() {
               <p className="mt-5 text-sm text-muted-rose">Free forever plan · No ads · Web today, Android &amp; iOS apps in development</p>
               <p className="mt-3 max-w-xl rounded-lg border border-muted-rose/20 bg-white/70 px-4 py-3 text-sm text-charcoal/80">
                 <strong className="font-semibold text-deep-burgundy">Early access.</strong> Your account, dashboard,
-                privacy settings and devices work today. Circle, Journal and the creation tools below are being built
-                and roll out in stages.
+                privacy settings, Circle and Journal work today on the web. Reminders and the creation tools below are
+                being built and roll out in stages.
               </p>
             </div>
             <div className="relative flex justify-center sm:block sm:pb-12 sm:pr-32">
@@ -97,7 +97,7 @@ export default function LandingPage() {
                 <p className="eyebrow">
                   {p.eyebrow}
                   <span className="ml-2 rounded-full bg-soft-blush px-2 py-0.5 align-middle text-[10px] tracking-wider text-muted-rose">
-                    Rolling out
+                    {p.status}
                   </span>
                 </p>
                 <h3 className="mt-3 font-display text-3xl text-deep-burgundy">{p.title}</h3>
@@ -135,11 +135,11 @@ export default function LandingPage() {
                 </p>
               </div>
               <div className="rounded-xl border border-[#FFB3C4]/40 bg-white/10 p-6">
-                <p className="font-display text-xl">Private Vault <span className="text-sm text-white/60">· arriving with the Journal</span></p>
+                <p className="font-display text-xl">Private Vault</p>
                 <p className="mt-2 text-sm leading-relaxed text-white/80">
-                  Vault entries will be encrypted on your device with keys only you hold, so LLUVIA&apos;s servers store
-                  ciphertext they cannot read. Keep your recovery key safe: without it, Vault entries cannot be
-                  recovered by anyone — including us.
+                  Vault entries are encrypted on your device with a key only your passphrase or recovery code can
+                  open, so LLUVIA&apos;s servers store ciphertext they cannot read. Keep your recovery code safe:
+                  without it and your passphrase, Vault entries cannot be recovered by anyone — including us.
                 </p>
               </div>
               <p className="text-sm text-white/70">AI is opt-in. No ads. Your diary is never used for advertising or model training.</p>

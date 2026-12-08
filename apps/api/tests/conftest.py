@@ -15,11 +15,14 @@ os.environ.update(
 @pytest.fixture
 async def app(tmp_path):
     os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{tmp_path / 'test.db'}"
+    os.environ["MEDIA_DIR"] = str(tmp_path / "media")
     from app.core.config import get_settings
     from app.core.db import get_engine, reset_engine, session_scope
+    from app.services.media import reset_media_store
 
     get_settings.cache_clear()
     reset_engine()
+    reset_media_store()
 
     from app.dev_seed import create_schema, seed_demo
     from app.main import create_app

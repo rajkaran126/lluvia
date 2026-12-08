@@ -22,9 +22,11 @@ export default function PrivacyPage() {
           server-side protection: it is <strong>not</strong> end-to-end encryption.
         </p>
         <p className="mt-3">
-          The Private Vault arrives with the Journal. Vault entries will be encrypted on your device before upload
-          using keys derived from secrets only you hold. Our servers will store ciphertext and cannot decrypt it. If
-          you lose both your devices and your recovery key, Vault content cannot be recovered.
+          Private Vault entries are encrypted on your device before upload, using a key that only your passphrase
+          or recovery code can open. Our servers store the ciphertext and cannot decrypt it. They can still see
+          basic details needed to sync: each Vault entry&apos;s date, type, favourite and pin flags, and file sizes.
+          If you forget your passphrase and lose your recovery code, Vault content cannot be recovered by anyone,
+          including us.
         </p>
       </section>
       <section>
@@ -49,7 +51,9 @@ export default function PrivacyPage() {
           <li>Delete your account at any time, on any plan, from Settings.</li>
           <li>Revoke devices from Settings.</li>
           <li>Choose whether journal previews are hidden and whether Journal AI is allowed (off by default).</li>
-          <li>Full data export arrives with the Journal and will be available on every plan.</li>
+          <li>Export your diary (Markdown and JSON, with or without photos and voice notes) or all your data from
+            Settings, on every plan. Vault entries stay encrypted inside the export.</li>
+          <li>On the phone app, you can lock My Journal with Face ID, fingerprint or your passcode.</li>
         </ul>
       </section>
       <section>

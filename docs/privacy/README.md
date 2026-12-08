@@ -3,7 +3,7 @@
 The user-facing policy is `apps/web/app/privacy/page.tsx`, a **draft** not yet reviewed by
 counsel. This page records the engineering commitments the code must keep.
 
-## What is stored (Phases 1–2)
+## What is stored (Phases 1–3)
 
 | Data | Where | Notes |
 | --- | --- | --- |
@@ -20,7 +20,24 @@ counsel. This page records the engineering commitments the code must keep.
 | "Not the same person" choices | `contact_duplicate_dismissals` | A pair of contact IDs |
 | Retry keys | `idempotency_keys` | The response to a create/import/merge, so a retry can't duplicate. Not readable by clients |
 
-Journal tables are added with the Journal (Phase 3).
+| Diary entries | `journal_entries` | Standard entries: title, body, tags, type, date, flags. Vault entries: the same row holds only ciphertext for the title, body, tags, letter recipient and transcripts; date, type, favourite/pin, sealing time and counts stay visible |
+| Notebooks and categories | `journals`, `journal_categories` | Names only |
+| Photos and voice notes | `journal_attachments` + private `journal-media` bucket | Photos are re-encoded (EXIF/GPS removed). Voice notes are stored as uploaded. Vault files are encrypted on the device; the server stores ciphertext and the file size |
+| Moods | `mood_records` | What the person chose: mood, optional intensity, label and note. Never scored or interpreted |
+| Vault keys | `vault_keys` | The Vault key wrapped by the passphrase and by the recovery code, plus KDF parameters. Neither secret is ever sent to LLUVIA |
+
+### On the person's devices
+
+| Where | What | Protection |
+| --- | --- | --- |
+| Web, IndexedDB `lluvia-journal` | Unsynced entries, moods and queued files | Browser profile only; standard drafts are **not** encrypted at rest. Vault drafts and files are queued as ciphertext |
+| Web, service worker cache | Built JS/CSS and journal page shells | No API responses or diary content. Deleted on sign-out |
+| Phone, `journal/outbox.bin` | Unsynced entries, moods and the file queue | XChaCha20-Poly1305 with a random key in the Keychain / Keystore (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`) |
+| Phone, `journal/uploads/` | Queued photos and voice notes | App sandbox. Vault files are ciphertext; standard files are plain until they upload, then deleted |
+| Phone, cache `vault-view/` | Decrypted Vault files being viewed | Deleted when the Vault locks |
+| Phone, SecureStore | Optional biometric copy of the Vault key; journal-lock flag | Released by the OS only after biometric authentication |
+
+Everything above is removed on sign-out, and the phone's Journal privacy screen can remove it at any time.
 
 ## Contact import rules
 
@@ -42,7 +59,8 @@ Journal tables are added with the Journal (Phase 3).
 
 1. **Say exactly what the encryption is.** Standard data is protected by RLS, TLS in transit and
    encryption at rest by the provider. This is **not** end-to-end encryption, and no copy may
-   say it is. Only the Private Vault (Phase 3) is client-side encrypted.
+   say it is. Only the Private Vault is client-side encrypted, and the UI lists what its server can
+   still see (date, type, flags, sealing time, file sizes). Never claim an audit that hasn't happened.
 2. **Journal AI is opt-in.** Default off. It only processes entries the user selects. Vault content
    is never processed server-side.
 3. **Privacy is never paywalled.** Privacy settings, security, export and deletion are available on
@@ -57,4 +75,20 @@ Journal tables are added with the Journal (Phase 3).
 
 - Deletion: available today on web (Settings → Delete account), on every plan. It cascades through
   every user-owned table.
-- Export: not built yet. It arrives with the Journal (Phase 3), on every plan.
+- Export: on every plan, from web Settings. The diary export has Markdown and JSON, with or without
+  media; the account export has everything. Vault content stays encrypted inside both, together
+  with the wrapped key, so only the passphrase or recovery code opens it.
+- Deleting a diary entry wipes its words and files immediately; the empty tombstone is purged after
+  30 days.
+
+## Journal rules
+
+- **Moods are self-reported only.** No scores, diagnoses, risk flags or clinical language. They don't
+  influence suggestions.
+- **No guilt mechanics.** No streaks, no "you missed a day" messages. Writing reminders (Phase 4)
+  will be opt-in.
+- **Letters:** unsent letters are never sent. Future letters are held closed by the server until
+  their date; this is access control, not a cryptographic time-lock, and the UI says so before sealing.
+- **On This Day** can be turned off, and individual entries and dates can be excluded.
+- **Journal AI** (Muse, not built) needs the global setting *and* a per-entry opt-in, both off by
+  default. Vault entries are never processed server-side.

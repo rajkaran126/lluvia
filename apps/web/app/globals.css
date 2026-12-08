@@ -141,3 +141,24 @@ body {
   .raindrop { display: none; }
   .ribbon-reveal { stroke-dashoffset: 0; }
 }
+
+/* Diary editor and reader (structured document, see components/journal/RichEditor.tsx). */
+.lluvia-prose { font-size: 17px; line-height: 1.75; color: var(--lluvia-charcoal); }
+.lluvia-prose > * + * { margin-top: 0.75em; }
+.lluvia-prose h1 { font-family: var(--font-playfair), Georgia, serif; font-size: 1.9em; line-height: 1.2; color: var(--lluvia-burgundy); }
+.lluvia-prose h2 { font-family: var(--font-playfair), Georgia, serif; font-size: 1.5em; line-height: 1.25; color: var(--lluvia-burgundy); }
+.lluvia-prose h3 { font-size: 1.15em; font-weight: 600; color: var(--lluvia-burgundy); }
+.lluvia-prose ul { list-style: disc; padding-left: 1.5em; }
+.lluvia-prose ol { list-style: decimal; padding-left: 1.5em; }
+.lluvia-prose li > p { margin: 0; }
+.lluvia-prose blockquote { border-left: 3px solid var(--lluvia-rose-gold); padding-left: 1em; color: var(--lluvia-muted); font-style: italic; }
+.lluvia-prose hr { border: 0; border-top: 1px solid rgba(121, 81, 94, 0.25); margin: 1.5em 0; }
+.lluvia-prose ul[data-type="taskList"] { list-style: none; padding-left: 0.25em; }
+.lluvia-prose ul[data-type="taskList"] li { display: flex; gap: 0.6em; align-items: flex-start; }
+.lluvia-prose ul[data-type="taskList"] li > label { margin-top: 0.3em; }
+.lluvia-prose ul[data-type="taskList"] li > label input { width: 1.05em; height: 1.05em; accent-color: var(--lluvia-crimson); }
+.lluvia-prose ul[data-type="taskList"] li[data-checked="true"] > div { color: var(--lluvia-muted); text-decoration: line-through; }
+.lluvia-prose p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: rgba(121, 81, 94, 0.55);
+}
+.lluvia-prose .ProseMirror-selectednode figure { outline: 2px solid var(--lluvia-crimson); outline-offset: 2px; }

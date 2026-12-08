@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     supabase_service_role_key: str = ""  # server-side only; never sent to clients
     supabase_jwt_audience: str = "authenticated"
 
+    # Development media storage (LocalMediaStore). Production uses the private Supabase bucket.
+    media_dir: str = "./.media"
+    media_signing_secret: str = ""  # empty -> a random per-process secret (dev URLs expire on restart)
+
     auth_dev_bypass: bool = False
     dev_auto_seed: bool = False
 

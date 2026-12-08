@@ -23,6 +23,9 @@ export async function getAccessToken(): Promise<string | null> {
 }
 
 export async function signOut() {
+  // Local diary drafts and the offline cache belong to this account only.
+  const { clearJournalDevice } = await import("@/lib/journalSync");
+  await clearJournalDevice();
   if (isDemoMode) {
     document.cookie = `${DEMO_SESSION_COOKIE}=; path=/; max-age=0; samesite=lax`;
     return;

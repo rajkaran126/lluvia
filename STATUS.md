@@ -1,6 +1,6 @@
 # LLUVIA — implementation status
 
-Last updated: 2026-12-07 · Build phase: **2 (My Circle, occasions, calendar)**
+Last updated: 2026-12-07 · Build phase: **3 (My Journal, moods, Private Vault, export, offline)**
 
 Legend:
 - ✅ **Done**: built and verified as described in the notes column.
@@ -49,7 +49,7 @@ device or an app store yet. See [Known limitations](#known-limitations).
 | Web | Onboarding | ✅ | Name, language, timezone |
 | Web | Settings: profile, privacy toggles, devices, plan, delete account | ✅ | Journal AI off by default; "hide journal previews" on by default |
 | Mobile | Native dashboard (Home) | ✅ | Matches the approved mockup; pull to refresh; typecheck + Android bundle + `expo-doctor` pass |
-| Mobile | Tabs: Home, Circle, Create, Journal, Profile | ✅ | Circle is live (Phase 2); Journal shows an honest "in development" screen; Create lists §7.4 items marked SOON |
+| Mobile | Tabs: Home, Circle, Create, Journal, Profile | ✅ | Circle (Phase 2) and Journal (Phase 3) are live; Create lists §7.4 items marked SOON |
 | Mobile | Profile: plan meters, sign out | 🟡 | Privacy settings, devices and deletion are web-only for now, and the screen says so |
 | Mobile | Device registration | ✅ | Once per install; revocable from web settings |
 | Mobile | Store binaries | ⬜ | EAS profiles exist; nothing has been built or signed |
@@ -81,13 +81,47 @@ device or an app store yet. See [Known limitations](#known-limitations).
 | Mobile | Calendar (month grid + list, type filter) | ✅ | From the Circle header and the Home "Upcoming" tile. Typecheck and bundle only; not run on a device |
 | Mobile | Groups, duplicates/merge, interests and Muse permissions editing | ⬜ | Web only for now; the mobile form says so |
 | Integrations | Google Contacts import, Google Calendar sync | ⬜ | Need OAuth app review; not built. The import page suggests exporting a vCard from Google instead |
-| Sync | Offline write queue | ⬜ | Offline edits fail with a clear message; nothing is half-saved |
+| Sync | Offline write queue for Circle | ⬜ | Offline Circle edits fail with a clear message; nothing is half-saved. (The Journal has its own offline queue, Phase 3) |
+
+## Phase 3 — My Journal, moods, Private Vault
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Data | Migration `20261208000001_journal.sql` | ✅ | `journals`, `journal_categories`, `journal_entries`, `journal_attachments`, `mood_records`, `vault_keys`, with RLS, versioning and the `touch_row` trigger. `pnpm db:check` passes (incl. cross-user isolation on every journal table, AI access off by default, custom moods need a label) |
+| API | Entries: create (client UUID, idempotent), list (search, type/tag/mood/favourite/media/Vault filters, date range), get, update (`version`, 409 with the current copy), delete | ✅ | 21 journal tests (78 API tests in total). Bodies are a whitelisted structured document, never HTML; unknown nodes are rejected |
+| API | Delete | ✅ | Words and files are wiped immediately; an empty tombstone tells other devices, and the worker purges it after 30 days (tested) |
+| API | Journals (notebooks), categories, tags, calendar, On This Day | ✅ | On This Day honours the per-entry exclusion and the global setting (tested) |
+| API | Letters | ✅ | Private and unsent letters are never sent anywhere. A letter to your future self is withheld by the API until its opening time (tested). This is a server rule, **not** a cryptographic time-lock, and the UI says so |
+| API | Photos and voice notes | ✅ | Photos are re-encoded on the server, which strips EXIF/GPS (tested). Voice notes are checked by type and magic bytes but **not re-encoded**. Limits: photos 25 MB, audio 50 MB / 30 minutes; plan storage quota (Free 500 MB, Plus 5 GB). Signed URLs expire after 30 minutes. Adding or removing a file doesn't change the entry's version |
+| API | Moods | ✅ | Self-reported mood, optional intensity 1–5, custom label, note; overview counts only. No scores, interpretations or clinical claims |
+| API | Diary export and account data export | ✅ | Zip: Markdown + JSON, with or without media. Vault entries and files stay encrypted, together with the wrapped key. Every plan (tested) |
+| Storage | Local file store (dev) | ✅ | Used in every test and in the browser checks |
+| Storage | Supabase Storage adapter | 🔌 | Private bucket via the Storage REST API with the service-role key (server only). Written to the documented API; **never run against a real project** |
+| Vault | Client-side encryption (`packages/vault-crypto`) | ✅ | XChaCha20-Poly1305 (`@noble/ciphers`) with entry/file IDs bound as associated data. Passphrase → scrypt (N=2^15, r=8, p=3); 160-bit recovery code → HKDF-SHA256; both wrap one random Vault key. No custom primitives. 9 unit tests. **No independent audit** of how LLUVIA uses these libraries |
+| Vault | What the server sees | ✅ | Ciphertext only for title, words, tags, letter recipient, transcripts and files (checked in the database and the stored media files). Visible metadata: date, type, favourite/pin flags, sealing time, file sizes and counts. Vault content is never sent to AI |
+| Web | Journal workspace (§6.4) | ✅ | Entry list with search and filters, rich editor (headings, lists, checklists, quotes, bold/italic/underline, dividers, inline photos and voice notes), mood, letters, tags, categories, notebooks, privacy options, full-screen writing. Verified in the browser at desktop and 375 px |
+| Web | Autosave and offline writing | ✅ | Every change is saved to IndexedDB first and synced by a queue under a cross-tab Web Lock. Verified with the API stopped: edits kept, header shows Offline, synced when the API came back |
+| Web | Conflicts and deletions on other devices | ✅ | Never overwrites: the other device's version stays and this device's edits become a "conflicted copy" (Vault copies are re-encrypted). Logic exercised in the browser; two-device conflicts were reproduced only with two tabs |
+| Web | Calendar and moods pages | ✅ | Mood calendar by week, month and year; counts and average intensity; delete a mood. Verified in the browser |
+| Web | Private Vault: set up, unlock, lock, auto-lock, recovery, change passphrase, erase | ✅ | Verified in the browser: wrong passphrase refused, recovery code accepted in any case/spacing, old passphrase rejected after reset. Auto-lock time is a setting (default 5 minutes) |
+| Web | Export buttons | ✅ | Settings → diary (with or without media) and all data |
+| Web | Service worker (offline app shell) | 🟡 | Caches the journal pages and static assets; never caches API traffic; caches cleared on sign-out. Production build passes, but **booting the production build fully offline has not been verified** |
+| Web | Privacy copy | ✅ | Standard entries are described as not end-to-end encrypted; the Vault's visible metadata is listed; no audit is claimed; privacy and export are on every plan |
+| Mobile | Journal tab | ✅ | Today's prompt, quick starts (gratitude, future letter, unsent letter, Vault), On This Day, search, filters (favourites, letters, photos, voice, Vault), entries not yet synced, pull to refresh |
+| Mobile | Entry editor | 🟡 | Block editor (paragraphs, headings, quotes, bulleted/numbered lists, checklists, dividers), photos from the library or camera, voice notes (up to 30 minutes), moods, letters with sealing (presets or a date), tags, favourite/pin, On This Day exclusion, delete. **Limits:** editing a block that has bold/italic/underline from the web keeps its words but drops that formatting (the editor warns first); nested lists are read-only; no voice-note transcripts on the phone |
+| Mobile | Offline queue | ✅ | Unsynced entries, moods and the file list are kept in one file encrypted with XChaCha20-Poly1305 under a random key in the Keychain / Keystore. Queued Vault files are stored only as ciphertext; queued standard files sit unencrypted in the app's private folder until they upload. Same conflict rules as the web |
+| Mobile | Moods and calendar screens | ✅ | Record a mood; week/month mood calendar with counts; journal month calendar with the day's entries and "Write for this day" |
+| Mobile | Journal lock (biometrics) | ✅ | Face ID / Touch ID / fingerprint with passcode fallback; re-locks after a minute in the background. An access lock, not encryption, and the screen says so |
+| Mobile | Private Vault | 🟡 | Unlock with the passphrase, or with biometrics after opting in (the key is kept in secure hardware behind biometric authentication; biometrics aren't part of the encryption). Locks when the app leaves the foreground and after the auto-lock time; open Vault entries are saved first. Read, write, photos and voice notes work. **Set-up, recovery and passphrase changes are web-only**, and the app says so. scrypt runs in JavaScript (Hermes), so unlocking with the passphrase may take several seconds; a progress figure is shown |
+| Mobile | Checks | 🟡 | Typecheck, Android and iOS Metro bundles and `expo-doctor` (20/20) pass. **Nothing has been run on a device or emulator** |
+| Not built | Notifications and writing reminders | ⬜ | Arrive with Flow (Phase 4). The settings page says so |
+| Not built | Video and document attachments; moving an existing entry into the Vault; Journal AI (Muse) | ⬜ | Muse permission per entry is stored (off by default) but nothing reads entries |
+| Not built | Biometric lock on the web | ⬜ | Browsers have no equivalent; the Vault's passphrase is the web protection |
 
 ## Later phases (not started)
 
 | Phase | Scope |
 | --- | --- |
-| 3 | My Journal (offline editor, media, mood), Private Vault (client-side encryption), data export, PWA/offline |
 | 4 | Wishes (AI greetings), reminders and scheduled delivery, Flow |
 | 5 | Muse, Memories |
 | 6 | Moments (surprise pages), gifts, invitations, voice greetings |
@@ -110,9 +144,16 @@ device or an app store yet. See [Known limitations](#known-limitations).
   before public launch.
 - **No global search or quick-create** in the web header. They were left out rather than shipped
   as non-functional controls.
-- **No service worker / offline mode** yet (Phase 3, with the Journal).
 - **Mobile** has no password reset, Google or Apple sign-in, onboarding, or privacy settings yet.
   Phone-contact import has not been run on a real device.
+- **Journal on the web keeps unsynced drafts in IndexedDB unencrypted** (protected by the browser profile).
+  Vault drafts are stored encrypted. Clearing site data removes anything not yet synced.
+- **Sealed letters** are kept closed by the API, not by encryption: a database administrator could read a
+  standard sealed letter, and the full account export includes it. The UI says so before sealing.
+- **The Private Vault has had no independent security review.** It uses audited open-source primitives
+  (`@noble/ciphers`, `@noble/hashes`) in a standard construction, but LLUVIA's use of them is unaudited.
+- **Mobile journal not run on a device**: photo picking, recording, biometrics and SecureStore are wired to
+  Expo SDK 58's documented APIs and type-check and bundle, but haven't run on hardware.
 - **Logo** is a faithful vector redraw, not the designer's master file.
 - **Legal pages** are drafts.
 - **Payments** are not integrated; nobody can upgrade to Plus yet, and the UI says so.

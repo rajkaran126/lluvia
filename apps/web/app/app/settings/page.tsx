@@ -10,6 +10,8 @@ import { FormError } from "@/components/auth/AuthShell";
 import { ProfileFields, type ProfileDraft } from "@/components/app/ProfileFields";
 import { api } from "@/lib/api";
 import { queryKeys, useDevices, useEntitlements, usePreferences, useProfile } from "@/lib/queries";
+import { formatBytes } from "@/lib/journal";
+import { clearJournalDevice, journalSync } from "@/lib/journalSync";
 import { signOut } from "@/lib/session";
 import { currentDeviceId, forgetCurrentDevice } from "@/lib/useRegisterWebDevice";
 
@@ -127,6 +129,130 @@ function PrivacySection() {
   );
 }
 
+function JournalSection() {
+  const qc = useQueryClient();
+  const prefs = usePreferences();
+  const ent = useEntitlements();
+  const [exporting, setExporting] = useState<string | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [newDate, setNewDate] = useState("");
+  const update = useMutation({
+    mutationFn: api.me.updatePreferences,
+    onSuccess: (p) => qc.setQueryData(queryKeys.preferences, p),
+  });
+  const save = async (what: string, fn: () => Promise<Blob>, filename: string) => {
+    setExporting(what);
+    setMessage(null);
+    try {
+      const blob = await fn();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      setMessage("Your download has started. Standard entries inside it are not encrypted — keep it somewhere private.");
+    } catch (err) {
+      setMessage(err instanceof ApiError ? err.message : "The export couldn't be created. Please try again.");
+    } finally {
+      setExporting(null);
+    }
+  };
+  if (!prefs.data) return <div className="h-40 animate-pulse rounded-lg bg-soft-blush/50" />;
+  const p = prefs.data;
+  const storage = ent.data?.journal_storage_bytes;
+  const today = new Date().toISOString().slice(0, 10);
+  return (
+    <div className="space-y-6">
+      <FormError message={update.isError ? "That change didn't save. Please try again." : null} />
+      {storage && (
+        <div>
+          <p className="text-sm text-deep-burgundy">
+            Photos and voice notes: {formatBytes(storage.used)} of {formatBytes(storage.limit)}
+          </p>
+          <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-soft-blush" role="progressbar" aria-label="Journal storage used"
+            aria-valuemin={0} aria-valuemax={storage.limit} aria-valuenow={storage.used}>
+            <div className="h-full bg-metallic-crimson" style={{ width: `${Math.min(100, (storage.used / Math.max(1, storage.limit)) * 100)}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-muted-rose">Writing is unlimited. Only files count towards storage.</p>
+        </div>
+      )}
+      <div className="divide-y divide-muted-rose/10">
+        <Toggle id="on_this_day" label="On This Day" hint="Show entries from this date in earlier years. Vault entries and sealed letters never appear."
+          checked={p.on_this_day_enabled} onChange={(v) => update.mutate({ on_this_day_enabled: v })} />
+        <div className="py-3">
+          <p className="font-medium text-deep-burgundy">Dates to skip in On This Day</p>
+          {p.on_this_day_excluded_dates.length > 0 ? (
+            <ul className="mt-2 flex flex-wrap gap-2">
+              {p.on_this_day_excluded_dates.map((d) => (
+                <li key={d} className="chip">
+                  {new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
+                  <button type="button" aria-label={`Stop skipping ${d}`} className="ml-1 text-muted-rose"
+                    onClick={() => update.mutate({ on_this_day_excluded_dates: p.on_this_day_excluded_dates.filter((x) => x !== d) })}>×</button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mt-1 text-sm text-muted-rose">None.</p>}
+          <div className="mt-2 flex gap-2">
+            <label htmlFor="skip-date" className="sr-only">Date to skip</label>
+            <input id="skip-date" type="date" className="input-sm" max={today} value={newDate} onChange={(e) => setNewDate(e.target.value)} />
+            <button type="button" className="btn-ghost" disabled={!newDate} onClick={() => {
+              update.mutate({ on_this_day_excluded_dates: [...p.on_this_day_excluded_dates, newDate] });
+              setNewDate("");
+            }}>Skip this date</button>
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-6 py-3">
+          <div>
+            <label htmlFor="auto-lock" className="font-medium text-deep-burgundy">Lock the Private Vault after</label>
+            <p className="text-sm text-muted-rose">of inactivity. Closing the tab always locks it.</p>
+          </div>
+          <select id="auto-lock" className="input-sm" value={p.vault_auto_lock_minutes}
+            onChange={(e) => update.mutate({ vault_auto_lock_minutes: Number(e.target.value) })}>
+            {[1, 2, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} {m === 1 ? "minute" : "minutes"}</option>)}
+          </select>
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <h3 className="font-medium text-deep-burgundy">Export</h3>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="btn-secondary !py-2" disabled={Boolean(exporting)}
+            onClick={() => save("journal", () => api.journal.exportZip(undefined, true), "lluvia-journal.zip")}>
+            {exporting === "journal" ? "Preparing…" : "Download my journal"}
+          </button>
+          <button type="button" className="btn-secondary !py-2" disabled={Boolean(exporting)}
+            onClick={() => save("text", () => api.journal.exportZip(undefined, false), "lluvia-journal-text.zip")}>
+            {exporting === "text" ? "Preparing…" : "Text only (no photos)"}
+          </button>
+          <button type="button" className="btn-secondary !py-2" disabled={Boolean(exporting)}
+            onClick={() => save("account", api.me.exportData, "lluvia-account.zip")}>
+            {exporting === "account" ? "Preparing…" : "Download all my account data"}
+          </button>
+        </div>
+        <p className="text-xs text-muted-rose">
+          Entries come as Markdown and JSON with your photos and voice notes. Vault entries stay encrypted in the export.
+          Sealed letters are only included in the full account download.
+        </p>
+        {message && <p role="status" className="text-sm text-deep-burgundy">{message}</p>}
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="font-medium text-deep-burgundy">This browser</h3>
+        <p className="text-sm text-muted-rose">
+          Diary changes are kept in this browser until they sync, so you can write offline. They aren&apos;t encrypted here
+          (Vault drafts are), and they&apos;re removed when you sign out.
+        </p>
+        <button type="button" className="btn-ghost" onClick={async () => {
+          const engine = journalSync();
+          if (engine.pendingCount > 0 && !window.confirm(`${engine.pendingCount} change(s) haven't synced yet and will be lost. Clear anyway?`)) return;
+          await clearJournalDevice();
+          setMessage("This browser's journal data was cleared.");
+        }}>Clear journal data from this browser</button>
+      </div>
+    </div>
+  );
+}
+
 function DevicesSection() {
   const qc = useQueryClient();
   const devices = useDevices();
@@ -176,6 +302,7 @@ function PlanSection() {
         <li className="rounded-lg bg-soft-blush/60 p-3">People: {e.contacts.used} / {e.contacts.limit}</li>
         <li className="rounded-lg bg-soft-blush/60 p-3">AI greetings: {e.ai_greetings_this_month.used} / {e.ai_greetings_this_month.limit}</li>
         <li className="rounded-lg bg-soft-blush/60 p-3">Surprise pages: {e.surprise_pages_this_month.used} / {e.surprise_pages_this_month.limit}</li>
+        <li className="rounded-lg bg-soft-blush/60 p-3">Journal files: {formatBytes(e.journal_storage_bytes.used)} / {formatBytes(e.journal_storage_bytes.limit)}</li>
       </ul>
       {e.plan === "free" && (
         <p className="text-sm text-muted-rose">Upgrading to Plus (₹49/month) arrives with payments in a later release.</p>
@@ -210,7 +337,8 @@ function AccountSection() {
       <div className="rounded-lg border border-metallic-ruby/25 bg-metallic-ruby/[0.03] p-5">
         <h3 className="font-medium text-metallic-ruby">Delete account</h3>
         <p className="mt-1 text-sm text-charcoal/80">
-          Permanently deletes your account, your Circle and everything you&apos;ve created. This cannot be undone.
+          Permanently deletes your account, your Circle, your journal (including the Vault, photos and voice notes) and
+          everything you&apos;ve created. This cannot be undone. You may want to download your data first.
         </p>
         <label htmlFor="confirm-delete" className="label mt-4">Type <strong>{phrase}</strong> to confirm</label>
         <input id="confirm-delete" className="input max-w-sm" value={confirmText} autoComplete="off"
@@ -230,7 +358,8 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <h1 className="font-display text-4xl text-deep-burgundy">Settings</h1>
       <Section id="profile" title="Profile"><ProfileSection /></Section>
-      <Section id="privacy" title="Privacy & notifications" description="Changes save automatically."><PrivacySection /></Section>
+      <Section id="privacy" title="Privacy & notifications" description="Changes save automatically. LLUVIA doesn't send notifications or reminders yet (they arrive with Flow); your choices here are kept for then."><PrivacySection /></Section>
+      <Section id="journal" title="Journal" description="On This Day, the Private Vault, storage and exports."><JournalSection /></Section>
       <Section id="devices" title="Devices" description="Everywhere your account is signed in."><DevicesSection /></Section>
       <Section id="plan" title="Plan & usage"><PlanSection /></Section>
       <Section id="account" title="Account"><AccountSection /></Section>

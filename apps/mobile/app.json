@@ -22,7 +22,9 @@
         "backgroundColor": "#F8F4F6"
       },
       "permissions": [
-        "android.permission.READ_CONTACTS"
+        "android.permission.READ_CONTACTS",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.USE_BIOMETRIC"
       ],
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS"
@@ -49,6 +51,25 @@
         "expo-contacts",
         {
           "contactsPermission": "LLUVIA shows your contacts so you can choose who to add to your Circle. Only the people you pick are saved, and no one is messaged."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "LLUVIA uses the microphone only while you record a voice note for your journal."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "LLUVIA opens your photos so you can add the ones you choose to a journal entry.",
+          "cameraPermission": "LLUVIA uses the camera when you take a photo for a journal entry."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "LLUVIA can use Face ID to lock your journal and to unlock your Private Vault on this phone."
         }
       ]
     ],

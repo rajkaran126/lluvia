@@ -49,6 +49,9 @@ export interface UserPreferences {
   hide_journal_previews: boolean;
   reduce_motion: boolean;
   journal_ai_enabled: boolean;
+  on_this_day_enabled: boolean;
+  on_this_day_excluded_dates: ISODate[];
+  vault_auto_lock_minutes: number;
 }
 
 export type OccasionKind = "birthday" | "anniversary" | "custom";
@@ -73,6 +76,7 @@ export interface Entitlements {
   contacts: UsageMeter;
   ai_greetings_this_month: UsageMeter;
   surprise_pages_this_month: UsageMeter;
+  journal_storage_bytes: UsageMeter;
   features: Record<string, boolean>;
 }
 
@@ -362,3 +366,5 @@ export interface HealthStatus {
   environment: string;
   database: "ok" | "unavailable";
 }
+
+export * from "./journal";

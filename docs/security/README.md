@@ -58,12 +58,48 @@ the first 2,000 people are read (with a warning). They are parsed as text only (
 decoded as UTF-8 or UTF-16 with a Latin-1 fallback, and never written to disk or storage. Photos
 and free-text notes inside vCards are ignored.
 
+## Journal media
+
+`POST /journal/entries/{id}/attachments` accepts photos (JPEG, PNG, WebP, HEIC/HEIF, GIF; 25 MB)
+and voice notes (50 MB, 30 minutes), checked by declared type **and** magic bytes. Photos are
+decoded and re-encoded with Pillow, which drops EXIF/XMP/IPTC; voice notes aren't re-encoded.
+Storage is counted against the plan quota before writing. Files are fetched only through signed
+URLs that expire after 30 minutes (HMAC with `MEDIA_SIGNING_SECRET` for the dev file store;
+Supabase Storage signed URLs in production). The bucket has no client policies: only the API,
+with the service-role key, reads or writes it. Outside development the API refuses uploads unless
+Supabase Storage is configured.
+
+## Private Vault
+
+- Client-side only: `packages/vault-crypto` (XChaCha20-Poly1305 from `@noble/ciphers`; scrypt and
+  HKDF-SHA256 from `@noble/hashes`). No custom primitives. Associated data binds each ciphertext to
+  its entry or file ID.
+- The passphrase (minimum 10 characters, NFKC-normalised) and the recovery code never leave the
+  device. The server can't decrypt, reset or recover a Vault; "erase" deletes the Vault and its
+  entries after a typed confirmation.
+- The key is kept in memory only while unlocked, and wiped on lock, auto-lock, sign-out and (on the
+  phone) when the app leaves the foreground. Biometric unlock on the phone keeps a copy in
+  SecureStore behind `requireAuthentication`; biometrics guard that copy, they don't derive the key.
+- Vault content is excluded from every server-side process (search, previews, On This Day text,
+  AI). Server-side search matches only standard entries.
+- **No independent review** of this design or its use of the libraries has been done yet. Don't
+  describe it as audited.
+
+## Device-side journal storage
+
+- Web: unsynced drafts live in IndexedDB and are not encrypted at rest (Vault drafts are). Sign-out
+  clears IndexedDB, session-held Vault secrets and the service-worker caches.
+- Phone: the outbox is encrypted under a device key in the Keychain / Keystore; the optional journal
+  lock (expo-local-authentication) hides journal screens but doesn't change storage.
+
 ## CORS
 
 The API allows only the origins in `CORS_ORIGINS`. Auth is by bearer token, not cookies, so
 credentials mode is off.
 
 ## Not yet in place
+
+- An external review of the Private Vault cryptography.
 
 - Rate limiting (per IP and per user) and abuse protection on auth endpoints.
 - Security headers / CSP on the web app beyond Next.js defaults.

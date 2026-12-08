@@ -1,0 +1,18 @@
+{
+  "name": "@lluvia/vault-crypto",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Client-side encryption for the LLUVIA Private Vault (XChaCha20-Poly1305, scrypt, HKDF) built on the audited @noble libraries.",
+  "type": "module",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "scripts": {
+    "test": "node --test test/vault.test.ts",
+    "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "@lluvia/contracts": "workspace:*",
+    "@noble/ciphers": "^2.4.0",
+    "@noble/hashes": "^2.5.0"
+  }
+}

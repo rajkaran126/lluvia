@@ -22,9 +22,10 @@ web-build/
 .env.*.local
 !.env.example
 
-# Local dev databases
+# Local dev databases and dev media uploads (private diary photos/voice notes)
 *.db
 *.db-journal
+apps/api/.media/
 
 # Supabase
 supabase/.branches/

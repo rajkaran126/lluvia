@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { Platform, type ColorValue } from "react-native";
 import { api } from "@/lib/api";
 import { theme } from "@/lib/theme";
+import { useJournalSyncBridge } from "@/lib/useJournalSync";
 
 const DEVICE_KEY = "lluvia.device.id";
 
@@ -37,6 +38,7 @@ const tabIcon = (outline: IconName, filled: IconName) =>
 
 export default function TabsLayout() {
   useRegisterDevice();
+  useJournalSyncBridge();
   return (
     <Tabs
       screenOptions={{

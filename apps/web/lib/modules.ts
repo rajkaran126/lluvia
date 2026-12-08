@@ -16,7 +16,7 @@ export const MODULES: ModuleDef[] = [
     tagline: "Your day at a glance.", summary: "" },
   { slug: "circle", label: "My Circle", icon: "circle", href: "/app/circle", phase: null,
     tagline: "Remember the people who matter.", summary: "" },
-  { slug: "journal", label: "My Journal", icon: "journal", href: "/app/journal", phase: 3,
+  { slug: "journal", label: "My Journal", icon: "journal", href: "/app/journal", phase: null,
     tagline: "Some moments are meant just for you.",
     summary: "A distraction-free private diary with autosave, photo and voice entries, mood tracking, private letters, offline writing and the client-side encrypted Private Vault." },
   { slug: "wishes", label: "Wishes", icon: "wishes", href: "/app/wishes", phase: 4,

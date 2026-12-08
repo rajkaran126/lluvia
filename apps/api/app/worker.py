@@ -24,7 +24,7 @@ from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_engine, session_scope
-from app.models import AuditLog, Contact, Occasion, Subscription
+from app.models import AuditLog, Contact, JournalEntry, MoodRecord, Occasion, Subscription
 
 log = logging.getLogger("lluvia.worker")
 
@@ -80,9 +80,25 @@ async def purge_deleted_circle_records(session: AsyncSession, now: datetime) -> 
     return (occasions.rowcount or 0) + (contacts.rowcount or 0)
 
 
+async def purge_deleted_journal_records(session: AsyncSession, now: datetime) -> int:
+    """Remove diary tombstones older than 30 days.
+
+    Deleting an entry wipes its words and files immediately (see services.journal.wipe_entry); only an
+    empty row stays behind so other devices learn about the deletion. Moods work the same way.
+    """
+    cutoff = now - PURGE_AFTER
+    entries = await session.execute(
+        delete(JournalEntry).where(JournalEntry.deleted_at.is_not(None), JournalEntry.deleted_at < cutoff))
+    moods = await session.execute(
+        delete(MoodRecord).where(MoodRecord.deleted_at.is_not(None), MoodRecord.deleted_at < cutoff))
+    await session.commit()
+    return (entries.rowcount or 0) + (moods.rowcount or 0)
+
+
 JOBS: tuple[Job, ...] = (
     Job("expire_cancelled_subscriptions", interval_seconds=15 * 60, run=expire_cancelled_subscriptions),
     Job("purge_deleted_circle_records", interval_seconds=6 * 60 * 60, run=purge_deleted_circle_records),
+    Job("purge_deleted_journal_records", interval_seconds=6 * 60 * 60, run=purge_deleted_journal_records),
 )
 
 

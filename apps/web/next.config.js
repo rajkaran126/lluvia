@@ -7,6 +7,7 @@ const nextConfig = {
     "@lluvia/contracts",
     "@lluvia/design-tokens",
     "@lluvia/validation",
+    "@lluvia/vault-crypto",
   ],
   images: {
     remotePatterns: [

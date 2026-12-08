@@ -11,7 +11,9 @@ import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import { useEffect, useState } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { JournalLockProvider } from "@/lib/journalLock";
 import { theme } from "@/lib/theme";
+import { VaultProvider } from "@/lib/vault";
 
 SplashScreen.preventAutoHideAsync();
 
@@ -39,12 +41,16 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <SafeAreaProvider>
+        <JournalLockProvider>
+        <VaultProvider>
         <StatusBar style="dark" />
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.metallicPearlWhite } }}>
           <Stack.Screen name="index" options={{ animation: "none" }} />
           <Stack.Screen name="sign-in" options={{ animation: "fade" }} />
           <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
         </Stack>
+        </VaultProvider>
+        </JournalLockProvider>
       </SafeAreaProvider>
     </QueryClientProvider>
   );

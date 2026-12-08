@@ -7,7 +7,8 @@ import uuid
 from datetime import date, datetime, timezone
 
 from sqlalchemy import (
-    JSON, Boolean, Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, Uuid, func,
+    JSON, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, SmallInteger, String, Text, UniqueConstraint,
+    Uuid, func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, ENUM, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -61,6 +62,9 @@ class UserPreferences(Base):
     hide_journal_previews: Mapped[bool] = mapped_column(Boolean, default=True)
     reduce_motion: Mapped[bool] = mapped_column(Boolean, default=False)
     journal_ai_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    on_this_day_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    on_this_day_excluded_dates: Mapped[list[str]] = mapped_column(StringList, default=list)
+    vault_auto_lock_minutes: Mapped[int] = mapped_column(Integer, default=5)
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -307,3 +311,129 @@ class AuditLog(Base):
     target_id: Mapped[str | None] = mapped_column(String(80))
     metadata_: Mapped[dict] = mapped_column("metadata", JsonDoc, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Phase 3 — LLUVIA Journal (migration 20261208000001_journal.sql)
+# ---------------------------------------------------------------------------
+ENTRY_TYPES = ("daily", "personal", "gratitude", "dream", "travel", "relationship", "achievement", "reflection",
+               "goals", "private_letter", "unsent_letter", "future_letter", "photo", "voice")
+MOOD_KINDS = ("happy", "excited", "calm", "grateful", "neutral", "tired", "stressed", "sad", "frustrated", "custom")
+ATTACHMENT_KINDS = ("photo", "audio", "video", "document")
+
+
+class Journal(Base):
+    __tablename__ = "journals"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(60))
+    colour: Mapped[str | None] = mapped_column(Text)
+    is_default: Mapped[bool] = mapped_column(Boolean, default=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class JournalCategory(Base):
+    __tablename__ = "journal_categories"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(40))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class JournalEntry(Base):
+    __tablename__ = "journal_entries"
+    # Generated on the device (offline-first); no server default.
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    journal_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("journals.id", ondelete="SET NULL"))
+    category_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("journal_categories.id", ondelete="SET NULL"))
+    entry_type: Mapped[str] = mapped_column(pg_enum(*ENTRY_TYPES, name="journal_entry_type"), default="daily")
+    title: Mapped[str | None] = mapped_column(Text)
+    body: Mapped[dict | None] = mapped_column(JsonDoc)
+    body_text: Mapped[str | None] = mapped_column(Text)
+    word_count: Mapped[int] = mapped_column(Integer, default=0)
+    entry_date: Mapped[date] = mapped_column(Date)
+    timezone: Mapped[str] = mapped_column(Text, default="Asia/Kolkata")
+    tags: Mapped[list[str]] = mapped_column(StringList, default=list)
+    is_favourite: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    letter_recipient_contact_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("contacts.id", ondelete="SET NULL"))
+    letter_recipient_label: Mapped[str | None] = mapped_column(Text)
+    unlock_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    exclude_from_resurfacing: Mapped[bool] = mapped_column(Boolean, default=False)
+    ai_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
+    is_vault: Mapped[bool] = mapped_column(Boolean, default=False)
+    vault_ciphertext: Mapped[str | None] = mapped_column(Text)
+    vault_nonce: Mapped[str | None] = mapped_column(Text)
+    vault_key_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class JournalAttachment(Base):
+    __tablename__ = "journal_attachments"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    entry_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("journal_entries.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(pg_enum(*ATTACHMENT_KINDS, name="attachment_kind"))
+    mime_type: Mapped[str] = mapped_column(Text)
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    storage_path: Mapped[str] = mapped_column(Text)
+    thumbnail_path: Mapped[str | None] = mapped_column(Text)
+    thumbnail_size_bytes: Mapped[int] = mapped_column(BigInteger, default=0)
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    duration_ms: Mapped[int | None] = mapped_column(Integer)
+    is_encrypted: Mapped[bool] = mapped_column(Boolean, default=False)
+    encryption_nonce: Mapped[str | None] = mapped_column(Text)
+    transcript: Mapped[str | None] = mapped_column(Text)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MoodRecord(Base):
+    __tablename__ = "mood_records"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    mood: Mapped[str] = mapped_column(pg_enum(*MOOD_KINDS, name="mood_kind"))
+    custom_label: Mapped[str | None] = mapped_column(Text)
+    intensity: Mapped[int | None] = mapped_column(SmallInteger)
+    note: Mapped[str | None] = mapped_column(Text)
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    local_date: Mapped[date] = mapped_column(Date)
+    entry_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("journal_entries.id", ondelete="SET NULL"))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class VaultKey(Base):
+    __tablename__ = "vault_keys"
+    owner_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True)
+    key_id: Mapped[uuid.UUID] = mapped_column(Uuid)
+    algorithm: Mapped[str] = mapped_column(Text, default="xchacha20poly1305")
+    passphrase_kdf: Mapped[dict] = mapped_column(JsonDoc)
+    wrapped_key_passphrase: Mapped[str] = mapped_column(Text)
+    wrapped_key_passphrase_nonce: Mapped[str] = mapped_column(Text)
+    recovery_kdf: Mapped[dict] = mapped_column(JsonDoc)
+    wrapped_key_recovery: Mapped[str] = mapped_column(Text)
+    wrapped_key_recovery_nonce: Mapped[str] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

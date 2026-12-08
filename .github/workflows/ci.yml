@@ -42,6 +42,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Database migration + RLS checks (embedded Postgres)
         run: pnpm db:check
+      - name: Private Vault crypto tests
+        run: pnpm --filter @lluvia/vault-crypto test
       - name: Typecheck all workspaces
         run: pnpm typecheck
       - name: Build web
