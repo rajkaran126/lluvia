@@ -4,8 +4,9 @@ Run with ``python -m app.worker`` (loop) or ``python -m app.worker --once`` (sin
 Cloud Scheduler / cron). It shares settings and models with the API on purpose, so there is one
 definition of the schema-facing code.
 
-Phase 1 ships one job. Reminder delivery, AI generation queues and scheduled messages arrive with
-their modules (Phase 4+) and register here.
+Phase 4 adds LLUVIA Flow: ``flow_dispatch`` runs due reminders and scheduled greetings every 30 seconds
+(Cloud Scheduler can instead call POST /api/v1/internal/flow/tick), and ``reconcile_occasion_reminders``
+keeps one reminder job per occasion.
 """
 
 from __future__ import annotations
@@ -24,7 +25,15 @@ from sqlalchemy import delete, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import get_engine, session_scope
-from app.models import AuditLog, Contact, JournalEntry, MoodRecord, Occasion, Subscription
+from sqlalchemy import select
+
+from app.models import (
+    AuditLog, Card, Contact, JournalEntry, MediaAsset, MoodRecord, Notification, Occasion, Subscription, Template,
+    WebhookEvent,
+)
+from app.services import flow
+from app.services.card_doc import CardDoc, asset_ids
+from app.services.media import CARD_BUCKET, get_media_store
 
 log = logging.getLogger("lluvia.worker")
 
@@ -95,7 +104,56 @@ async def purge_deleted_journal_records(session: AsyncSession, now: datetime) ->
     return (entries.rowcount or 0) + (moods.rowcount or 0)
 
 
+async def flow_dispatch(session: AsyncSession, now: datetime) -> int:
+    results = await flow.run_dispatch(session, now)
+    return results["ran"] + results["retried"]
+
+
+async def reconcile_occasion_reminders(session: AsyncSession, now: datetime) -> int:
+    return await flow.reconcile_occasion_reminders(session, now)
+
+
+async def prune_flow_records(session: AsyncSession, now: datetime) -> int:
+    """Read notifications go after 180 days, unread after a year; webhook ids after 30 days."""
+    a = await session.execute(delete(Notification).where(
+        Notification.read_at.is_not(None), Notification.created_at < now - timedelta(days=180)))
+    b = await session.execute(delete(Notification).where(Notification.created_at < now - timedelta(days=365)))
+    c = await session.execute(delete(WebhookEvent).where(WebhookEvent.received_at < now - timedelta(days=30)))
+    await session.commit()
+    return (a.rowcount or 0) + (b.rowcount or 0) + (c.rowcount or 0)
+
+
+async def purge_orphan_card_images(session: AsyncSession, now: datetime) -> int:
+    """Card images no card or saved template uses any more, a day after upload (so a card being edited
+    keeps images that are uploaded before it's saved)."""
+    candidates = (await session.scalars(select(MediaAsset).where(
+        MediaAsset.created_at < now - timedelta(days=1)).limit(500))).all()
+    if not candidates:
+        return 0
+    owners = {a.owner_id for a in candidates}
+    used: set = set()
+    docs = (await session.scalars(select(Card.doc).where(Card.owner_id.in_(owners)))).all()
+    docs += [d for d in (await session.scalars(select(Template.card_doc).where(
+        Template.owner_id.in_(owners), Template.card_doc.is_not(None)))).all()]
+    for doc in docs:
+        try:
+            used |= asset_ids(CardDoc.model_validate(doc))
+        except Exception:  # an unreadable doc: keep everything for this pass
+            return 0
+    orphans = [a for a in candidates if a.id not in used]
+    if orphans:
+        await get_media_store(CARD_BUCKET).delete([a.storage_path for a in orphans])
+        for a in orphans:
+            await session.delete(a)
+    await session.commit()
+    return len(orphans)
+
+
 JOBS: tuple[Job, ...] = (
+    Job("flow_dispatch", interval_seconds=30, run=flow_dispatch),
+    Job("reconcile_occasion_reminders", interval_seconds=10 * 60, run=reconcile_occasion_reminders),
+    Job("prune_flow_records", interval_seconds=24 * 60 * 60, run=prune_flow_records),
+    Job("purge_orphan_card_images", interval_seconds=6 * 60 * 60, run=purge_orphan_card_images),
     Job("expire_cancelled_subscriptions", interval_seconds=15 * 60, run=expire_cancelled_subscriptions),
     Job("purge_deleted_circle_records", interval_seconds=6 * 60 * 60, run=purge_deleted_circle_records),
     Job("purge_deleted_journal_records", interval_seconds=6 * 60 * 60, run=purge_deleted_journal_records),

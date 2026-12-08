@@ -69,6 +69,8 @@ class NotificationPreferences(BaseModel):
     journal_reminders: bool = False
     delivery_updates: bool = True
     hide_sensitive_previews: bool = True
+    # Wall-clock time (in your timezone) that occasion reminders arrive.
+    reminder_time: str = Field(default="09:00", pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
 
 
 class PreferencesOut(BaseModel):
@@ -103,6 +105,7 @@ class EntitlementsOut(BaseModel):
     ai_greetings_this_month: UsageMeter
     surprise_pages_this_month: UsageMeter
     journal_storage_bytes: UsageMeter
+    deliveries_this_month: UsageMeter | None = None
     features: dict[str, bool]
 
 

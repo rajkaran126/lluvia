@@ -25,6 +25,7 @@
     "@tiptap/pm": "3.35.2",
     "@tiptap/react": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
+    "fabric": "^7.4.0",
     "idb": "8.0.4",
     "next": "16.5.0",
     "react": "19.3.0",

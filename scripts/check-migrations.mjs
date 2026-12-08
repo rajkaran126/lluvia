@@ -189,4 +189,62 @@ await db.query("update public.journal_entries set title = 'Edited' where id = $1
 ok((await one("select version from public.journal_entries where id = $1", [entryId])).version === e.version + 1,
   "journal entries are versioned for sync");
 
+// ---- Phase 4: Wishes, cards, Flow -----------------------------------------
+const limits = await one("select limits from public.subscription_plans where code = 'plus'");
+ok(limits.limits.deliveries_per_month === 60 && limits.limits.contacts === 100, "Plus gains a delivery allowance, keeps other limits");
+ok((await one("select limits from public.subscription_plans where code = 'free'")).limits.deliveries_per_month === 0,
+  "Free has no automated deliveries");
+const greetingId = (await one(`insert into public.greetings (owner_id, body) values ($1, 'Happy birthday') returning id`, [demo])).id;
+await db.query(`insert into public.greeting_versions (greeting_id, owner_id, body, change, language) values ($1, $2, 'Happy birthday', 'manual', 'en')`,
+  [greetingId, demo]);
+const cardId = (await one(`insert into public.cards (owner_id, doc) values ($1, '{"version":1}') returning id`, [demo])).id;
+const jobId = (await one(`insert into public.scheduled_jobs (owner_id, kind, title, timezone, start_date, next_run_at)
+  values ($1, 'custom_reminder', 'Call Amma', 'Asia/Kolkata', '2027-01-01', now()) returning id`, [demo])).id;
+const deliveryId = (await one(`insert into public.deliveries (job_id, owner_id, occurrence_at, channel)
+  values ($1, $2, '2027-01-01 03:30+00', 'in_app') returning id`, [jobId, demo])).id;
+await db.query(`insert into public.delivery_attempts (delivery_id, attempt_no) values ($1, 1)`, [deliveryId]);
+const noteId = (await one(`insert into public.notifications (owner_id, kind, title) values ($1, 'custom_reminder', 'Call Amma') returning id`, [demo])).id;
+await db.query(`insert into public.recipient_consents (owner_id, channel, address, token_hash, expires_at)
+  values ($1, 'whatsapp', '+919800000001', 'abc', now() + interval '30 days')`, [demo]);
+await db.query(`insert into public.channel_opt_outs (channel, address_hash, source) values ('email', 'h', 'unsubscribe_link')`);
+await db.query(`insert into public.webhook_events (provider, event_id, event_type) values ('resend', 'evt_1', 'email.delivered')`);
+
+for (const t of ["greetings", "greeting_versions", "cards", "scheduled_jobs", "deliveries", "delivery_attempts",
+  "notifications", "recipient_consents", "templates", "media_assets"]) {
+  ok(await as(other, async () => (await one(`select count(*)::int n from public.${t}`)).n) === 0,
+    `RLS: other user sees none of demo's ${t}`);
+}
+ok(await as(demo, async () => (await one("select count(*)::int n from public.scheduled_jobs")).n) === 1, "RLS: demo sees own schedule");
+ok(await as(demo, async () => (await one("select count(*)::int n from public.delivery_attempts")).n) === 1,
+  "RLS: delivery attempts visible through own delivery");
+for (const t of ["channel_opt_outs", "webhook_events"]) {
+  ok(await as(demo, async () => (await one(`select count(*)::int n from public.${t}`)).n) === 0, `RLS: ${t} are API-only`);
+}
+ok(await as(demo, () => throws(() => db.query(
+  `insert into public.greetings (owner_id, body) values ($1, 'x')`, [demo]))), "RLS: greetings are written only by the API (AI quota)");
+ok(await as(demo, () => throws(() => db.query(
+  `insert into public.scheduled_jobs (owner_id, kind, title, timezone, start_date) values ($1, 'custom_reminder', 'x', 'UTC', '2027-01-01')`,
+  [demo]))), "RLS: schedules are created only by the API (plan, consent checks)");
+ok(await as(demo, async () => !(await db.query(`update public.scheduled_jobs set status = 'delivered'`)).affectedRows),
+  "RLS: clients can't change a schedule's state");
+ok(await as(demo, async () => (await db.query(`update public.notifications set read_at = now() where id = $1`, [noteId])).affectedRows === 1),
+  "RLS: you can mark your own notification read");
+ok(await as(other, async () => !(await db.query(`update public.notifications set read_at = now()`)).affectedRows),
+  "RLS: nobody else can touch your notifications");
+ok(await throws(() => db.query(`insert into public.deliveries (job_id, owner_id, occurrence_at, channel)
+  values ($1, $2, '2027-01-01 03:30+00', 'in_app')`, [jobId, demo])), "one delivery per job occurrence (no double sends)");
+ok(await throws(() => db.query(`insert into public.scheduled_jobs (owner_id, kind, title, timezone, start_date)
+  values ($1, 'greeting_delivery', 'x', 'UTC', '2027-01-01')`, [demo])), "a scheduled greeting needs a greeting and a recipient");
+ok(await throws(() => db.query(`insert into public.scheduled_jobs (owner_id, kind, title, timezone, start_date, weekdays)
+  values ($1, 'custom_reminder', 'x', 'UTC', '2027-01-01', '{8}')`, [demo])), "weekdays are ISO 1–7");
+ok(await throws(() => db.query(`insert into public.greetings (owner_id, language) values ($1, 'xx')`, [demo])),
+  "greetings only in supported languages");
+ok(await throws(() => db.query(`insert into public.templates (owner_id, kind, title, body, card_doc) values ($1, 'greeting', 't', 'b', '{}')`,
+  [demo])), "a template is either a greeting or a card");
+ok(await throws(() => db.query(`insert into public.notifications (owner_id, kind, title) values ($1, 'marketing', 'Buy now')`, [demo])),
+  "notifications are only the defined kinds (no marketing)");
+const cv = await one("select version from public.cards where id = $1", [cardId]);
+await db.query("update public.cards set title = 'For Amma' where id = $1", [cardId]);
+ok((await one("select version from public.cards where id = $1", [cardId])).version === cv.version + 1, "cards are versioned for sync");
+
 console.log(process.exitCode ? "\nDatabase checks FAILED." : "\nAll database checks passed.");

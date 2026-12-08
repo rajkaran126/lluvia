@@ -18,6 +18,8 @@
 | SQLite auto-schema + demo seed (`DEV_AUTO_SEED`) | Same startup check; SQLite only |
 | Web/mobile demo mode | Only when Supabase is **not** configured; uses the dev token above, so a production API rejects it |
 | `supabase/seed/seed.sql` (demo user) | For local Supabase only; header says so; credentials are fictional |
+| Sample-text AI generator, email outbox, simulated WhatsApp, consent "agree" page | Selected only when `APP_ENV` is development and no real provider is configured; every result is flagged `simulated`. Production reports the channel as unavailable instead |
+| Development link-signing and media secrets | Random per process in development; outside it, unsubscribe links need `LINK_SIGNING_SECRET` or email refuses to send |
 
 ## Authorisation: Row-Level Security
 
@@ -41,7 +43,9 @@ RLS is enabled on **every** table in `public`. Policies give users their own row
 - `SUPABASE_SERVICE_ROLE_KEY` is read by the API only (account deletion through the Admin API).
   It must never appear in web (`NEXT_PUBLIC_*`) or mobile (`EXPO_PUBLIC_*`) env. Those are bundled
   into client code.
-- AI, payment and messaging keys are reserved names in `.env.example`. Nothing reads them yet.
+- AI (Gemini, Groq), email (Resend), WhatsApp (Meta) and push (Expo) keys are read by the API only,
+  from `apps/api/.env` / Secret Manager. None is ever exposed to web or mobile. Payment keys are
+  reserved names; nothing reads them yet.
 - `.env*` files are git-ignored. Only `*.env.example` files with empty values are committed.
 - In production, load secrets from Secret Manager into Cloud Run, not from files.
 
@@ -97,11 +101,24 @@ Supabase Storage is configured.
 The API allows only the origins in `CORS_ORIGINS`. Auth is by bearer token, not cookies, so
 credentials mode is off.
 
+## Webhooks and public links (Phase 4)
+
+- Resend webhooks: Svix signature (HMAC-SHA256) and a 5-minute timestamp window; event IDs are stored
+  so replays are ignored.
+- WhatsApp webhooks: `X-Hub-Signature-256` checked with the app secret; the verify handshake uses a
+  constant-time comparison.
+- `POST /internal/flow/tick`: off unless `FLOW_TICK_SECRET` is set; bearer secret required.
+- Unsubscribe links are HMAC-signed and carry no account information. Consent links are random
+  tokens stored only as SHA-256 hashes, expire after 30 days, and show only a masked number.
+- Card photo uploads: JPEG/PNG/WebP only, re-encoded (metadata stripped), per-plan count limit;
+  a card may only reference its owner's images.
+
 ## Not yet in place
 
 - An external review of the Private Vault cryptography.
 
-- Rate limiting (per IP and per user) and abuse protection on auth endpoints.
+- Rate limiting (per IP and per user) and abuse protection on auth endpoints and the public
+  consent/unsubscribe pages.
 - Security headers / CSP on the web app beyond Next.js defaults.
 - Dependency and container scanning in CI.
 - A real penetration test or Supabase security advisor run against a live project.

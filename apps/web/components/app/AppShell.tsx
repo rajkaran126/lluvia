@@ -7,7 +7,9 @@ import { ApiError } from "@lluvia/api-client";
 import { LluviaMark } from "@/components/brand/LluviaMark";
 import { Icons } from "@/components/icons";
 import { MODULES } from "@/lib/modules";
-import { useEntitlements, useProfile } from "@/lib/queries";
+import { useEntitlements, useNotifications, useProfile } from "@/lib/queries";
+import { safeLink, useNotificationActions } from "@/lib/notifications";
+import { relativeTime } from "@/lib/wishes";
 import { isDemoMode, signOut } from "@/lib/session";
 import { useRegisterWebDevice } from "@/lib/useRegisterWebDevice";
 import { useCircleRealtime, useJournalSync, usePendingJournalChanges, useSyncState } from "@/lib/useSync";
@@ -135,11 +137,77 @@ function ProfileMenu({ name }: { name: string }) {
   );
 }
 
+function NotificationBell({ enabled }: { enabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const notes = useNotifications(enabled);
+  const { read, readAll } = useNotificationActions();
+  const unread = enabled ? notes.data?.unread ?? 0 : 0;
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent | KeyboardEvent) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, [open]);
+
+  const items = (notes.data?.items ?? []).slice(0, 6);
+  return (
+    <div className="relative" ref={ref}>
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-controls="notif-popover"
+        aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
+        className="relative flex h-10 w-10 items-center justify-center rounded-full text-deep-burgundy hover:bg-white/80">
+        <Icons.bell className="h-5 w-5" />
+        {unread > 0 && (
+          <span aria-hidden="true" className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-metallic-crimson px-1 text-[10px] font-semibold text-white">
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div id="notif-popover" role="dialog" aria-label="Notifications"
+          className="absolute right-0 z-40 mt-2 w-[min(92vw,360px)] overflow-hidden rounded-lg border border-muted-rose/10 bg-white shadow-elevated">
+          <div className="flex items-center justify-between border-b border-muted-rose/10 px-4 py-2.5">
+            <p className="font-medium text-deep-burgundy">Notifications</p>
+            {unread > 0 && <button type="button" className="text-xs text-metallic-crimson hover:underline" onClick={() => readAll.mutate()}>Mark all read</button>}
+          </div>
+          {items.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted-rose">You&apos;re all caught up.</p> : (
+            <ul className="max-h-[60vh] divide-y divide-muted-rose/10 overflow-y-auto">
+              {items.map((n) => {
+                const href = safeLink(n.link) ?? "/app/notifications";
+                return (
+                  <li key={n.id}>
+                    <Link href={href} onClick={() => { if (!n.read_at) read.mutate(n.id); setOpen(false); }}
+                      className={`block px-4 py-3 hover:bg-soft-blush/50 ${n.read_at ? "" : "bg-soft-blush/30"}`}>
+                      <span className={`block text-sm text-deep-burgundy ${n.read_at ? "" : "font-semibold"}`}>{!n.read_at && <span className="sr-only">Unread: </span>}{n.title}</span>
+                      {n.body && <span className="mt-0.5 line-clamp-2 block text-xs text-charcoal/70">{n.body}</span>}
+                      <span className="mt-0.5 block text-[11px] text-muted-rose">{relativeTime(n.created_at)}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <Link href="/app/notifications" onClick={() => setOpen(false)} className="block border-t border-muted-rose/10 px-4 py-2.5 text-center text-sm text-metallic-crimson hover:bg-soft-blush/40">
+            See all
+          </Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MobileNav() {
   const pathname = usePathname();
-  const items = MODULES.filter((m) => ["overview", "circle", "calendar", "journal", "settings"].includes(m.slug));
+  const items = MODULES.filter((m) => ["overview", "circle", "calendar", "journal", "wishes", "flow"].includes(m.slug));
   return (
-    <nav aria-label="Workspace" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-muted-rose/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+    <nav aria-label="Workspace" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-muted-rose/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       {items.map((m) => {
         const Icon = Icons[m.icon];
         const active = m.href === "/app" ? pathname === "/app" : pathname.startsWith(m.href);
@@ -251,6 +319,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {plan === "plus" ? "Plus" : "Free plan"}
               </Link>
             )}
+            <NotificationBell enabled={profile.isSuccess} />
             <ProfileMenu name={profile.data?.display_name ?? ""} />
           </div>
         </header>

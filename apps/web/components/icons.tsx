@@ -44,6 +44,23 @@ export const Icons = {
   users: (p: IconProps) => <Icon {...p} d={["M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z", "M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5", "M16 4.5a3.2 3.2 0 0 1 0 6.2", "M18 14.8c1.8.7 3 2.4 3.5 5.2"]} />,
   sync: (p: IconProps) => <Icon {...p} d={["M20 11a8 8 0 0 0-14.3-4.9L4 8", "M4 4v4h4", "M4 13a8 8 0 0 0 14.3 4.9L20 16", "M20 20v-4h-4"]} />,
   offline: (p: IconProps) => <Icon {...p} d={["M3 3l18 18", "M8.5 16.5a5 5 0 0 1 7 0", "M5 12.9a10 10 0 0 1 4.3-2.6", "M12.5 10a10 10 0 0 1 6.5 2.9", "M12 20h.01"]} />,
+  bell: (p: IconProps) => <Icon {...p} d={["M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z", "M10 20.5a2.2 2.2 0 0 0 4 0"]} />,
+  copy: (p: IconProps) => <Icon {...p} d={["M9 9h11v11H9z", "M5 15H4V4h11v1"]} />,
+  share: (p: IconProps) => <Icon {...p} d={["M12 15V3", "M8 7l4-4 4 4", "M5 12v8h14v-8"]} />,
+  sparkle: (p: IconProps) => <Icon {...p} d={["M12 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7z", "M19 16l.5 2 2 .5-2 .5-.5 2-.5-2-2-.5 2-.5z"]} />,
+  history: (p: IconProps) => <Icon {...p} d={["M4 12a8 8 0 1 0 2.3-5.7L4 8.5", "M4 4v4.5h4.5", "M12 8v4.5l3 1.8"]} />,
+  send: (p: IconProps) => <Icon {...p} d={["M21 3L10 14", "M21 3l-7 18-4-7-7-4z"]} />,
+  clock: (p: IconProps) => <Icon {...p} d={["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z", "M12 7v5l3.5 2"]} />,
+  image: (p: IconProps) => <Icon {...p} d={["M4 5h16v14H4z", "M4 16l5-5 4 4 2.5-2.5L20 17", "M15.5 9.5h.01"]} />,
+  undo: (p: IconProps) => <Icon {...p} d={["M9 14L4 9l5-5", "M4 9h10.5a5.5 5.5 0 0 1 0 11H11"]} />,
+  redo: (p: IconProps) => <Icon {...p} d={["M15 14l5-5-5-5", "M20 9H9.5a5.5 5.5 0 0 0 0 11H13"]} />,
+  layers: (p: IconProps) => <Icon {...p} d={["M12 3l9 5-9 5-9-5z", "M3 13l9 5 9-5"]} />,
+  text: (p: IconProps) => <Icon {...p} d={["M5 6V4h14v2", "M12 4v16", "M9 20h6"]} />,
+  shape: (p: IconProps) => <Icon {...p} d={["M4 4h8v8H4z", "M17 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"]} />,
+  heart: (p: IconProps) => <Icon {...p} d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z" />,
+  chat: (p: IconProps) => <Icon {...p} d={["M4 5h16v11H9l-5 4z"]} />,
+  external: (p: IconProps) => <Icon {...p} d={["M14 4h6v6", "M20 4l-9 9", "M18 14v6H4V6h6"]} />,
+  pause: (p: IconProps) => <Icon {...p} d={["M8 5v14", "M16 5v14"]} />,
 };
 
 export type IconName = keyof typeof Icons;

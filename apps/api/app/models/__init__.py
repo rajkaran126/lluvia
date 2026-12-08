@@ -4,10 +4,10 @@ owned by those migrations; `Base.metadata.create_all` is only used for the
 SQLite development database and tests.
 """
 import uuid
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 
 from sqlalchemy import (
-    JSON, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, SmallInteger, String, Text, UniqueConstraint,
+    JSON, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, SmallInteger, String, Text, Time, UniqueConstraint,
     Uuid, func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, ENUM, JSONB
@@ -437,3 +437,263 @@ class VaultKey(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DevicePushToken(Base):
+    __tablename__ = "device_push_tokens"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    device_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("user_devices.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(String(16))
+    token: Mapped[str] = mapped_column(Text, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Phase 4 — Wishes, cards, Flow, delivery (migration 20261209000001_wishes_flow.sql)
+# ---------------------------------------------------------------------------
+GREETING_OCCASIONS = ("birthday", "anniversary", "wedding", "festival", "graduation", "promotion", "achievement",
+                      "farewell", "congratulations", "appreciation", "apology", "get_well", "condolence",
+                      "good_morning", "good_night", "custom")
+GREETING_TONES = ("heartfelt", "professional", "humorous", "emotional", "poetic", "casual", "formal", "minimal")
+GREETING_LENGTHS = ("short", "medium", "long")
+GREETING_SOURCES = ("ai", "template", "manual")
+GREETING_CHANGES = ("generated", "regenerated", "translated", "grammar", "tone", "manual", "template", "restored")
+JOB_KINDS = ("occasion_reminder", "journal_reminder", "custom_reminder", "greeting_reminder", "greeting_delivery")
+JOB_STATUSES = ("draft", "approval_required", "scheduled", "queued", "processing", "submitted", "delivered", "failed",
+                "cancelled", "expired")
+JOB_RECURRENCES = ("none", "daily", "weekly", "monthly", "yearly")
+CHANNELS = ("in_app", "push", "email", "whatsapp")
+DELIVERY_STATUSES = ("queued", "processing", "submitted", "delivered", "failed", "cancelled", "expired")
+SmallIntList = ARRAY(SmallInteger).with_variant(JSON(), "sqlite")
+
+
+class Greeting(Base):
+    __tablename__ = "greetings"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("contacts.id", ondelete="SET NULL"))
+    occasion_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("occasions.id", ondelete="SET NULL"))
+    occasion: Mapped[str] = mapped_column(pg_enum(*GREETING_OCCASIONS, name="greeting_occasion"), default="birthday")
+    custom_occasion: Mapped[str | None] = mapped_column(Text)
+    language: Mapped[str] = mapped_column(Text, default="en")
+    tone: Mapped[str] = mapped_column(pg_enum(*GREETING_TONES, name="greeting_tone"), default="heartfelt")
+    length: Mapped[str] = mapped_column(pg_enum(*GREETING_LENGTHS, name="greeting_length"), default="medium")
+    options: Mapped[dict] = mapped_column(JsonDoc, default=dict)
+    recipient_name: Mapped[str | None] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text, default="")
+    source: Mapped[str] = mapped_column(pg_enum(*GREETING_SOURCES, name="greeting_source"), default="manual")
+    is_favourite: Mapped[bool] = mapped_column(Boolean, default=False)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class GreetingVersion(Base):
+    __tablename__ = "greeting_versions"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    greeting_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("greetings.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"))
+    body: Mapped[str] = mapped_column(Text)
+    change: Mapped[str] = mapped_column(pg_enum(*GREETING_CHANGES, name="greeting_change"))
+    language: Mapped[str] = mapped_column(Text)
+    tone: Mapped[str | None] = mapped_column(pg_enum(*GREETING_TONES, name="greeting_tone"))
+    provider: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class Template(Base):
+    __tablename__ = "templates"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    occasion: Mapped[str | None] = mapped_column(pg_enum(*GREETING_OCCASIONS, name="greeting_occasion"))
+    language: Mapped[str | None] = mapped_column(Text)
+    tone: Mapped[str | None] = mapped_column(pg_enum(*GREETING_TONES, name="greeting_tone"))
+    body: Mapped[str | None] = mapped_column(Text)
+    card_doc: Mapped[dict | None] = mapped_column(JsonDoc)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Card(Base):
+    __tablename__ = "cards"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    greeting_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("greetings.id", ondelete="SET NULL"))
+    title: Mapped[str] = mapped_column(Text, default="Untitled card")
+    doc: Mapped[dict] = mapped_column(JsonDoc)
+    template_ref: Mapped[str | None] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MediaAsset(Base):
+    __tablename__ = "media_assets"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(Text, default="card_image")
+    mime_type: Mapped[str] = mapped_column(Text)
+    size_bytes: Mapped[int] = mapped_column(BigInteger)
+    storage_path: Mapped[str] = mapped_column(Text)
+    width: Mapped[int | None] = mapped_column(Integer)
+    height: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ScheduledJob(Base):
+    __tablename__ = "scheduled_jobs"
+    __table_args__ = (UniqueConstraint("owner_id", "dedupe_key"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(pg_enum(*JOB_KINDS, name="job_kind"))
+    status: Mapped[str] = mapped_column(pg_enum(*JOB_STATUSES, name="job_status"), default="scheduled")
+    title: Mapped[str] = mapped_column(Text)
+    note: Mapped[str | None] = mapped_column(Text)
+    channel: Mapped[str] = mapped_column(pg_enum(*CHANNELS, name="delivery_channel"), default="in_app")
+    greeting_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("greetings.id", ondelete="SET NULL"))
+    card_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("cards.id", ondelete="SET NULL"))
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("contacts.id", ondelete="SET NULL"))
+    occasion_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("occasions.id", ondelete="CASCADE"))
+    recipient_address: Mapped[str | None] = mapped_column(Text)
+    timezone: Mapped[str] = mapped_column(Text)
+    local_time: Mapped[time] = mapped_column(Time, default=time(9, 0))
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    recurrence: Mapped[str] = mapped_column(pg_enum(*JOB_RECURRENCES, name="job_recurrence"), default="none")
+    weekdays: Mapped[list[int]] = mapped_column(SmallIntList, default=list)
+    feb29_policy: Mapped[str] = mapped_column(pg_enum("feb28", "mar1", name="feb29_policy"), default="feb28")
+    offsets_days: Mapped[list[int]] = mapped_column(IntList, default=list)
+    next_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    next_occurrence_date: Mapped[date | None] = mapped_column(Date)
+    requires_approval: Mapped[bool] = mapped_column(Boolean, default=False)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dedupe_key: Mapped[str | None] = mapped_column(Text)
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    locked_by: Mapped[str | None] = mapped_column(Text)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_error: Mapped[str | None] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Delivery(Base):
+    __tablename__ = "deliveries"
+    __table_args__ = (UniqueConstraint("job_id", "occurrence_at"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    job_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("scheduled_jobs.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    occurrence_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    occurrence_date: Mapped[date | None] = mapped_column(Date)
+    channel: Mapped[str] = mapped_column(pg_enum(*CHANNELS, name="delivery_channel"))
+    status: Mapped[str] = mapped_column(pg_enum(*DELIVERY_STATUSES, name="delivery_status"), default="queued")
+    simulated: Mapped[bool] = mapped_column(Boolean, default=False)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    provider: Mapped[str | None] = mapped_column(Text)
+    provider_message_id: Mapped[str | None] = mapped_column(Text)
+    error_code: Mapped[str | None] = mapped_column(Text)
+    error_message: Mapped[str | None] = mapped_column(Text)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class DeliveryAttempt(Base):
+    __tablename__ = "delivery_attempts"
+    __table_args__ = (UniqueConstraint("delivery_id", "attempt_no"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    delivery_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("deliveries.id", ondelete="CASCADE"), index=True)
+    attempt_no: Mapped[int] = mapped_column(Integer)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    outcome: Mapped[str | None] = mapped_column(Text)
+    provider: Mapped[str | None] = mapped_column(Text)
+    error_code: Mapped[str | None] = mapped_column(Text)
+    error_message: Mapped[str | None] = mapped_column(Text)
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text, default="")
+    link: Mapped[str | None] = mapped_column(Text)
+    job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("scheduled_jobs.id", ondelete="SET NULL"))
+    delivery_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("deliveries.id", ondelete="SET NULL"))
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RecipientConsent(Base):
+    __tablename__ = "recipient_consents"
+    __table_args__ = (UniqueConstraint("owner_id", "channel", "address"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("contacts.id", ondelete="CASCADE"))
+    channel: Mapped[str] = mapped_column(pg_enum(*CHANNELS, name="delivery_channel"))
+    address: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="pending")
+    token_hash: Mapped[str] = mapped_column(Text, unique=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class ChannelOptOut(Base):
+    __tablename__ = "channel_opt_outs"
+    channel: Mapped[str] = mapped_column(pg_enum(*CHANNELS, name="delivery_channel"), primary_key=True)
+    address_hash: Mapped[str] = mapped_column(Text, primary_key=True)
+    source: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WebhookEvent(Base):
+    __tablename__ = "webhook_events"
+    __table_args__ = (UniqueConstraint("provider", "event_id"),)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    provider: Mapped[str] = mapped_column(Text)
+    event_id: Mapped[str] = mapped_column(Text)
+    event_type: Mapped[str] = mapped_column(Text)
+    received_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FeatureFlag(Base):
+    __tablename__ = "feature_flags"
+    key: Mapped[str] = mapped_column(Text, primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    description: Mapped[str] = mapped_column(Text, default="")
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+# ---------------------------------------------------------------------------
+# SQLite (development/tests) stores timestamps without an offset and returns naive datetimes. Postgres
+# returns aware ones. Normalise on load so every API response carries UTC ("Z") on both — otherwise a
+# browser would read a naive timestamp as local time.
+# ---------------------------------------------------------------------------
+from sqlalchemy import event as _event  # noqa: E402
+from sqlalchemy.orm.attributes import set_committed_value as _set_committed  # noqa: E402
+
+
+def _utc_on_load(target, *_args) -> None:
+    for attr in target.__mapper__.column_attrs:
+        col_type = attr.columns[0].type
+        if isinstance(col_type, DateTime) and col_type.timezone:
+            value = target.__dict__.get(attr.key)
+            if isinstance(value, datetime) and value.tzinfo is None:
+                _set_committed(target, attr.key, value.replace(tzinfo=timezone.utc))
+
+
+_event.listen(Base, "load", _utc_on_load, propagate=True)
+_event.listen(Base, "refresh", _utc_on_load, propagate=True)

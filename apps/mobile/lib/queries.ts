@@ -1,5 +1,5 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import type { CalendarQuery, ContactListQuery, EntryListQuery } from "@lluvia/contracts";
+import type { CalendarQuery, ContactListQuery, EntryListQuery, GreetingListQuery, JobListQuery } from "@lluvia/contracts";
 import { api } from "@/lib/api";
 
 export const keys = {
@@ -19,6 +19,20 @@ export const keys = {
   onThisDay: ["journal", "on-this-day"] as const,
   moods: (start: string, end: string) => ["journal", "moods", start, end] as const,
   moodOverview: (start: string, end: string) => ["journal", "mood-overview", start, end] as const,
+  wishes: ["wishes"] as const,
+  greetings: (q: GreetingListQuery) => ["wishes", "greetings", q] as const,
+  greeting: (id: string) => ["wishes", "greeting", id] as const,
+  greetingVersions: (id: string) => ["wishes", "versions", id] as const,
+  aiStatus: ["wishes", "ai"] as const,
+  templates: (kind?: string) => ["wishes", "templates", kind ?? "all"] as const,
+  cards: (greetingId?: string) => ["wishes", "cards", greetingId ?? "all"] as const,
+  card: (id: string) => ["wishes", "card", id] as const,
+  flow: ["flow"] as const,
+  jobs: (q: JobListQuery) => ["flow", "jobs", q] as const,
+  deliveries: ["flow", "deliveries"] as const,
+  channels: ["flow", "channels"] as const,
+  consents: ["flow", "consents"] as const,
+  notifications: ["notifications"] as const,
 };
 
 export const useDashboard = () => useQuery({ queryKey: keys.dashboard, queryFn: api.dashboard.summary });
@@ -66,5 +80,39 @@ export function invalidateJournal(qc: QueryClient, exceptEntry?: string) {
       predicate: (q) => !(exceptEntry && q.queryKey[1] === "entry" && q.queryKey[2] === exceptEntry),
     }),
     qc.invalidateQueries({ queryKey: keys.entitlements }),
+  ]);
+}
+
+export const useGreetings = (q: GreetingListQuery) =>
+  useQuery({ queryKey: keys.greetings(q), queryFn: () => api.greetings.list(q), placeholderData: (prev) => prev });
+export const useGreeting = (id: string | undefined) =>
+  useQuery({ queryKey: keys.greeting(id ?? ""), queryFn: () => api.greetings.get(id!), enabled: Boolean(id) });
+export const useGreetingVersions = (id: string | undefined, enabled: boolean) =>
+  useQuery({ queryKey: keys.greetingVersions(id ?? ""), queryFn: () => api.greetings.versions(id!), enabled: Boolean(id) && enabled });
+export const useAIStatus = () => useQuery({ queryKey: keys.aiStatus, queryFn: api.greetings.ai });
+export const useTemplates = (kind?: "greeting" | "card") =>
+  useQuery({ queryKey: keys.templates(kind), queryFn: () => api.templates.list(kind) });
+export const useCards = (greetingId?: string) =>
+  useQuery({ queryKey: keys.cards(greetingId), queryFn: () => api.cards.list(greetingId) });
+export const useCard = (id: string | undefined) =>
+  useQuery({ queryKey: keys.card(id ?? ""), queryFn: () => api.cards.get(id!), enabled: Boolean(id), staleTime: Infinity });
+export const useJobs = (q: JobListQuery = {}) =>
+  useQuery({ queryKey: keys.jobs(q), queryFn: () => api.flow.jobs(q) });
+export const useDeliveries = () => useQuery({ queryKey: keys.deliveries, queryFn: () => api.flow.deliveries(50) });
+export const useChannels = () => useQuery({ queryKey: keys.channels, queryFn: api.flow.channels });
+export const useConsents = () => useQuery({ queryKey: keys.consents, queryFn: api.flow.consents });
+export const useNotifications = () =>
+  useQuery({ queryKey: keys.notifications, queryFn: () => api.notifications.list(false, 50), refetchInterval: 60_000 });
+
+export function invalidateWishes(qc: QueryClient) {
+  return Promise.all([qc.invalidateQueries({ queryKey: keys.wishes }), qc.invalidateQueries({ queryKey: keys.entitlements })]);
+}
+
+export function invalidateFlow(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: keys.flow }),
+    qc.invalidateQueries({ queryKey: keys.wishes }),
+    qc.invalidateQueries({ queryKey: keys.dashboard }),
+    qc.invalidateQueries({ queryKey: keys.notifications }),
   ]);
 }

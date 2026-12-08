@@ -24,6 +24,8 @@ export interface NotificationPreferences {
   journal_reminders: boolean;
   delivery_updates: boolean;
   hide_sensitive_previews: boolean;
+  /** HH:MM in the profile timezone; when occasion reminders arrive. */
+  reminder_time: string;
 }
 
 export interface Profile {
@@ -77,6 +79,7 @@ export interface Entitlements {
   ai_greetings_this_month: UsageMeter;
   surprise_pages_this_month: UsageMeter;
   journal_storage_bytes: UsageMeter;
+  deliveries_this_month?: UsageMeter;
   features: Record<string, boolean>;
 }
 
@@ -368,3 +371,4 @@ export interface HealthStatus {
 }
 
 export * from "./journal";
+export * from "./wishes";

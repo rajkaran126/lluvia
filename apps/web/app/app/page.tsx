@@ -162,6 +162,10 @@ function Dashboard({ data, timezone }: { data: DashboardSummary; timezone?: stri
                   <span className={`rounded-full px-3 py-1 text-sm ${o.days_until <= 3 ? "bg-metallic-crimson/10 font-medium text-metallic-crimson" : "text-muted-rose"}`}>
                     {whenLabel(o.days_until)}
                   </span>
+                  <Link href={`/app/wishes/new?type=${o.kind === "custom" ? "custom" : o.kind}${o.contact_id ? `&contact=${o.contact_id}&occasion=${o.id}` : ""}`}
+                    className="btn-ghost px-3 py-1.5" aria-label={`Write a greeting for ${o.title}`}>
+                    <Icons.pen className="h-4 w-4" /><span className="hidden sm:inline">Write</span>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -177,6 +181,9 @@ function Dashboard({ data, timezone }: { data: DashboardSummary; timezone?: stri
           </div>
           <Meter label="People in your Circle" meter={data.entitlements.contacts} />
           <Meter label="AI greetings this month" meter={data.entitlements.ai_greetings_this_month} />
+          {data.entitlements.deliveries_this_month && data.entitlements.deliveries_this_month.limit > 0 && (
+            <Meter label="Scheduled sends this month" meter={data.entitlements.deliveries_this_month} />
+          )}
           <Meter label="Surprise pages this month" meter={data.entitlements.surprise_pages_this_month} />
         </section>
       </div>

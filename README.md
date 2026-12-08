@@ -34,7 +34,9 @@ docs/             architecture, security, privacy, deployment
 ## Quick start (no accounts needed)
 
 Without Supabase credentials, everything runs locally in **demo mode**: the API uses SQLite and
-creates a fictional demo account ("Ananya", 4 demo contacts). Nothing is sent anywhere.
+creates a fictional demo account ("Ananya", 4 demo contacts). Nothing is sent anywhere: without AI
+keys, "Write with AI" produces labelled sample text; emails are written to `apps/api/.outbox/`;
+WhatsApp sends are simulated. Each is marked as simulated in the app.
 
 Prerequisites: Node 22+, pnpm 9, Python 3.12+.
 
@@ -54,6 +56,12 @@ pnpm dev:api
 
 ```powershell
 pnpm dev:web
+```
+
+For reminders and scheduled sends (Flow), run the worker in a third terminal:
+
+```powershell
+pnpm dev:worker
 ```
 
 Open http://localhost:3000, choose **Sign in → Enter demo workspace**. API docs: http://localhost:8000/api/docs.

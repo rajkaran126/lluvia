@@ -1,7 +1,7 @@
 "use client";
 
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import type { CalendarQuery, ContactListQuery, EntryListQuery } from "@lluvia/contracts";
+import type { CalendarQuery, ContactListQuery, EntryListQuery, GreetingListQuery, JobListQuery } from "@lluvia/contracts";
 import { api } from "@/lib/api";
 
 export const queryKeys = {
@@ -27,6 +27,21 @@ export const queryKeys = {
   onThisDay: ["journal", "on-this-day"] as const,
   moods: (start: string, end: string) => ["journal", "moods", start, end] as const,
   moodOverview: (start: string, end: string) => ["journal", "mood-overview", start, end] as const,
+  wishes: ["wishes"] as const,
+  greetings: (q: GreetingListQuery) => ["wishes", "greetings", q] as const,
+  greeting: (id: string) => ["wishes", "greeting", id] as const,
+  greetingVersions: (id: string) => ["wishes", "versions", id] as const,
+  aiStatus: ["wishes", "ai"] as const,
+  templates: (kind?: string) => ["wishes", "templates", kind ?? "all"] as const,
+  cards: (greetingId?: string) => ["wishes", "cards", greetingId ?? "all"] as const,
+  card: (id: string) => ["wishes", "card", id] as const,
+  flow: ["flow"] as const,
+  jobs: (q: JobListQuery) => ["flow", "jobs", q] as const,
+  job: (id: string) => ["flow", "job", id] as const,
+  deliveries: ["flow", "deliveries"] as const,
+  channels: ["flow", "channels"] as const,
+  consents: ["flow", "consents"] as const,
+  notifications: ["notifications"] as const,
 };
 
 export const useProfile = () => useQuery({ queryKey: queryKeys.me, queryFn: api.me.get });
@@ -62,6 +77,52 @@ export const useMoods = (start: string, end: string) =>
 export const useMoodOverview = (start: string, end: string) =>
   useQuery({ queryKey: queryKeys.moodOverview(start, end), queryFn: () => api.moods.overview(start, end),
     placeholderData: (prev) => prev });
+
+export const useGreetings = (q: GreetingListQuery) =>
+  useQuery({ queryKey: queryKeys.greetings(q), queryFn: () => api.greetings.list(q), placeholderData: (prev) => prev });
+export const useGreeting = (id: string | null) =>
+  useQuery({ queryKey: queryKeys.greeting(id ?? ""), queryFn: () => api.greetings.get(id!), enabled: Boolean(id),
+    retry: (n, err) => (err as { status?: number }).status !== 404 && n < 1 });
+export const useGreetingVersions = (id: string | null, enabled = true) =>
+  useQuery({ queryKey: queryKeys.greetingVersions(id ?? ""), queryFn: () => api.greetings.versions(id!),
+    enabled: Boolean(id) && enabled });
+export const useAIStatus = () => useQuery({ queryKey: queryKeys.aiStatus, queryFn: api.greetings.ai });
+export const useTemplates = (kind?: "greeting" | "card") =>
+  useQuery({ queryKey: queryKeys.templates(kind), queryFn: () => api.templates.list(kind) });
+export const useCards = (greetingId?: string) =>
+  useQuery({ queryKey: queryKeys.cards(greetingId), queryFn: () => api.cards.list(greetingId) });
+export const useCard = (id: string | null) =>
+  useQuery({ queryKey: queryKeys.card(id ?? ""), queryFn: () => api.cards.get(id!), enabled: Boolean(id),
+    staleTime: Infinity, retry: (n, err) => (err as { status?: number }).status !== 404 && n < 1 });
+
+export const useJobs = (q: JobListQuery = {}) =>
+  useQuery({ queryKey: queryKeys.jobs(q), queryFn: () => api.flow.jobs(q), placeholderData: (prev) => prev });
+export const useJob = (id: string | null) =>
+  useQuery({ queryKey: queryKeys.job(id ?? ""), queryFn: () => api.flow.job(id!), enabled: Boolean(id) });
+export const useDeliveries = () => useQuery({ queryKey: queryKeys.deliveries, queryFn: () => api.flow.deliveries(50) });
+export const useChannels = () => useQuery({ queryKey: queryKeys.channels, queryFn: api.flow.channels });
+export const useConsents = () => useQuery({ queryKey: queryKeys.consents, queryFn: api.flow.consents });
+export const useNotifications = (enabled = true) =>
+  useQuery({ queryKey: queryKeys.notifications, queryFn: () => api.notifications.list(false, 50), enabled,
+    refetchInterval: enabled ? 60_000 : false, refetchOnWindowFocus: true });
+
+/** Greetings, cards or templates changed. */
+export function invalidateWishes(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: queryKeys.wishes }),
+    qc.invalidateQueries({ queryKey: queryKeys.entitlements }),
+  ]);
+}
+
+/** Schedules changed: refresh Flow, greetings (scheduled counts) and the overview. */
+export function invalidateFlow(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: queryKeys.flow }),
+    qc.invalidateQueries({ queryKey: queryKeys.wishes }),
+    qc.invalidateQueries({ queryKey: queryKeys.dashboard }),
+    qc.invalidateQueries({ queryKey: queryKeys.notifications }),
+  ]);
+}
 
 /** Anything in the Journal changed: refresh lists, calendars, counts and storage. */
 export function invalidateJournal(qc: QueryClient, exceptEntry?: string) {

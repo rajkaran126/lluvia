@@ -47,6 +47,38 @@ import type {
   VaultKeyMaterial,
   VaultRewrap,
   VaultStatus,
+  AIStatus,
+  AppNotification,
+  Card,
+  CardAsset,
+  CardCreate,
+  CardSummary,
+  CardUpdate,
+  Channels,
+  Consent,
+  ConsentCreate,
+  ConsentLink,
+  Delivery,
+  GenerateOut,
+  GenerateRequest,
+  Greeting,
+  GreetingCreate,
+  GreetingListQuery,
+  GreetingPage,
+  GreetingUpdate,
+  GreetingVersion,
+  JobCreate,
+  JobListQuery,
+  JobUpdate,
+  NotificationPage,
+  PublicConsent,
+  ScheduledJob,
+  ScheduledJobDetail,
+  Template,
+  TemplateCreate,
+  TransformOut,
+  TransformRequest,
+  Unsubscribe,
 } from "@lluvia/contracts";
 
 export class ApiError extends Error {
@@ -261,6 +293,75 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
       rewrap: (body: VaultRewrap) => request<VaultStatus>("PUT", "/journal/vault", body),
       /** Irreversible: erases every Vault entry. Only for someone who has lost both passphrase and recovery code. */
       reset: () => request<void>("POST", "/journal/vault/reset", { confirm: "ERASE MY VAULT" }),
+    },
+    greetings: {
+      ai: () => request<AIStatus>("GET", "/wishes/ai"),
+      list: (query: GreetingListQuery = {}) =>
+        request<GreetingPage>("GET", `/greetings${queryString(query as Query)}`),
+      get: (greetingId: string) => request<Greeting>("GET", `/greetings/${id(greetingId)}`),
+      create: (body: GreetingCreate) => request<Greeting>("POST", "/greetings", body),
+      update: (greetingId: string, patch: GreetingUpdate) =>
+        request<Greeting>("PATCH", `/greetings/${id(greetingId)}`, patch),
+      remove: (greetingId: string) => request<void>("DELETE", `/greetings/${id(greetingId)}`),
+      versions: (greetingId: string) => request<GreetingVersion[]>("GET", `/greetings/${id(greetingId)}/versions`),
+      restore: (greetingId: string, versionId: string) =>
+        request<Greeting>("POST", `/greetings/${id(greetingId)}/versions/${id(versionId)}/restore`),
+      /** Counts against the monthly AI allowance (refunded if the provider fails). Reuse the key on retry. */
+      generate: (body: GenerateRequest, idempotencyKey: string) =>
+        request<GenerateOut>("POST", "/greetings/generate", body, idempotencyKey),
+      transform: (greetingId: string, body: TransformRequest) =>
+        request<TransformOut>("POST", `/greetings/${id(greetingId)}/transform`, body),
+    },
+    templates: {
+      list: (kind?: "greeting" | "card", occasion?: string) =>
+        request<Template[]>("GET", `/templates${queryString({ kind, occasion })}`),
+      save: (body: TemplateCreate) => request<Template>("POST", "/templates", body),
+      remove: (templateId: string) => request<void>("DELETE", `/templates/${id(templateId)}`),
+    },
+    cards: {
+      list: (greetingId?: string) => request<CardSummary[]>("GET", `/cards${queryString({ greeting_id: greetingId })}`),
+      get: (cardId: string) => request<Card>("GET", `/cards/${id(cardId)}`),
+      create: (body: CardCreate) => request<Card>("POST", "/cards", body),
+      update: (cardId: string, patch: CardUpdate) => request<Card>("PATCH", `/cards/${id(cardId)}`, patch),
+      remove: (cardId: string) => request<void>("DELETE", `/cards/${id(cardId)}`),
+      /** `form` must contain a `file` field (JPEG, PNG or WebP). Metadata is stripped on the server. */
+      uploadImage: (form: FormData) => request<CardAsset>("POST", "/cards/assets", form),
+      image: (assetId: string) => request<CardAsset>("GET", `/cards/assets/${id(assetId)}`),
+    },
+    flow: {
+      channels: () => request<Channels>("GET", "/flow/channels"),
+      jobs: (query: JobListQuery = {}) => request<ScheduledJob[]>("GET", `/flow/jobs${queryString(query as Query)}`),
+      job: (jobId: string) => request<ScheduledJobDetail>("GET", `/flow/jobs/${id(jobId)}`),
+      create: (body: JobCreate, idempotencyKey: string) =>
+        request<ScheduledJob>("POST", "/flow/jobs", body, idempotencyKey),
+      update: (jobId: string, patch: JobUpdate) => request<ScheduledJob>("PATCH", `/flow/jobs/${id(jobId)}`, patch),
+      approve: (jobId: string) => request<ScheduledJob>("POST", `/flow/jobs/${id(jobId)}/approve`),
+      cancel: (jobId: string) => request<ScheduledJob>("POST", `/flow/jobs/${id(jobId)}/cancel`),
+      remove: (jobId: string) => request<void>("DELETE", `/flow/jobs/${id(jobId)}`),
+      deliveries: (limit?: number) => request<Delivery[]>("GET", `/flow/deliveries${queryString({ limit })}`),
+      consents: () => request<Consent[]>("GET", "/flow/consents"),
+      /** Returns a link for the user to forward themselves; LLUVIA never messages the recipient to ask. */
+      requestConsent: (body: ConsentCreate) => request<ConsentLink>("POST", "/flow/consents", body),
+      withdrawConsent: (consentId: string) => request<void>("DELETE", `/flow/consents/${id(consentId)}`),
+    },
+    notifications: {
+      list: (unreadOnly = false, limit?: number) =>
+        request<NotificationPage>("GET", `/notifications${queryString({ unread_only: unreadOnly || undefined, limit })}`),
+      read: (notificationId: string) =>
+        request<AppNotification>("POST", `/notifications/${id(notificationId)}/read`),
+      readAll: () => request<void>("POST", "/notifications/read-all"),
+      remove: (notificationId: string) => request<void>("DELETE", `/notifications/${id(notificationId)}`),
+      setPushToken: (deviceId: string, token: string) =>
+        request<void>("PUT", `/devices/${id(deviceId)}/push-token`, { provider: "expo", token }),
+      removePushToken: (deviceId: string) => request<void>("DELETE", `/devices/${id(deviceId)}/push-token`),
+    },
+    /** Signed-link pages for people who aren't LLUVIA users (no sign-in). */
+    public: {
+      unsubscribeInfo: (token: string) => request<Unsubscribe>("GET", `/public/unsubscribe${queryString({ t: token })}`),
+      unsubscribe: (token: string) => request<Unsubscribe>("POST", "/public/unsubscribe", { token }),
+      consent: (token: string) => request<PublicConsent>("GET", `/public/consents/${id(token)}`),
+      decideConsent: (token: string, decision: "grant" | "decline" | "revoke") =>
+        request<PublicConsent>("POST", `/public/consents/${id(token)}`, { decision }),
     },
   };
 }

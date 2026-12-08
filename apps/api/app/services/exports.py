@@ -21,13 +21,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
-    AuditLog, Contact, ContactGroup, ContactGroupMember, ContactPreferences, Journal, JournalAttachment,
-    JournalCategory, JournalEntry, MoodRecord, Occasion, Profile, Subscription, UserDevice, UserPreferences, VaultKey,
-    utcnow,
+    AuditLog, Card, Contact, ContactGroup, ContactGroupMember, ContactPreferences, Delivery, Greeting, GreetingVersion,
+    Journal, JournalAttachment, JournalCategory, JournalEntry, MediaAsset, MoodRecord, Notification, Occasion, Profile,
+    RecipientConsent, ScheduledJob, Subscription, Template, UserDevice, UserPreferences, VaultKey, utcnow,
 )
 from app.services import journal_doc
 from app.services.journal import is_sealed
-from app.services.media import get_media_store
+from app.services.media import CARD_BUCKET, get_media_store
 
 EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/heic": "heic",
        "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/m4a": "m4a", "audio/x-m4a": "m4a",
@@ -209,6 +209,30 @@ async def build_account_export(session: AsyncSession, profile: Profile) -> Any:
             "activity_log": await rows(AuditLog, AuditLog.actor_id == owner, skip=("actor_id",)),
         }
         zf.writestr("account.json", json.dumps(account, ensure_ascii=False, indent=2))
+
+        # Wishes and Flow (Phase 4). Consent link tokens are stored only as hashes and are left out.
+        store = get_media_store(CARD_BUCKET)
+        card_images = []
+        for a in (await session.scalars(select(MediaAsset).where(MediaAsset.owner_id == owner,
+                                                                 MediaAsset.deleted_at.is_(None)))).all():
+            data = await store.get(a.storage_path)
+            name = f"card-images/{a.id}.{EXT.get(a.mime_type, 'bin')}" if data is not None else None
+            if data is not None:
+                zf.writestr(name, data)
+            card_images.append({**_row(a, skip=("owner_id", "storage_path")), "file": name})
+        wishes = {
+            "greetings": await rows(Greeting, Greeting.owner_id == owner),
+            "greeting_versions": await rows(GreetingVersion, GreetingVersion.owner_id == owner),
+            "templates": await rows(Template, Template.owner_id == owner),
+            "cards": await rows(Card, Card.owner_id == owner),
+            "card_images": card_images,
+            "scheduled": await rows(ScheduledJob, ScheduledJob.owner_id == owner),
+            "deliveries": await rows(Delivery, Delivery.owner_id == owner),
+            "notifications": await rows(Notification, Notification.owner_id == owner),
+            "whatsapp_consents": await rows(RecipientConsent, RecipientConsent.owner_id == owner,
+                                            skip=("owner_id", "token_hash")),
+        }
+        zf.writestr("wishes.json", json.dumps(wishes, ensure_ascii=False, indent=2))
         await _write_journal(zf, session, owner, None, include_media=True, include_sealed=True)
         zf.writestr("README.txt", README.format(
             when=utcnow().strftime("%Y-%m-%d %H:%M UTC"),

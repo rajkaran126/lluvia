@@ -16,6 +16,7 @@ os.environ.update(
 async def app(tmp_path):
     os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{tmp_path / 'test.db'}"
     os.environ["MEDIA_DIR"] = str(tmp_path / "media")
+    os.environ["DEV_OUTBOX_DIR"] = str(tmp_path / "outbox")
     from app.core.config import get_settings
     from app.core.db import get_engine, reset_engine, session_scope
     from app.services.media import reset_media_store

@@ -15,21 +15,24 @@ PLAN_DEFINITIONS = [
     dict(
         code="free", name="LLUVIA Free", monthly_price_paise=0, annual_price_paise=None,
         limits={"contacts": 25, "ai_greetings_per_month": 10, "surprise_pages_per_month": 1,
-                "journal_storage_mb": 500},
+                "journal_storage_mb": 500, "deliveries_per_month": 0, "card_images": 50},
         features={**{k: False for k in _PLUS_ONLY}, **_SHARED_FEATURES},
     ),
     dict(
         code="plus", name="LLUVIA Plus", monthly_price_paise=4900, annual_price_paise=49900,
         limits={"contacts": 100, "ai_greetings_per_month": 50, "surprise_pages_per_month": 10,
-                "journal_storage_mb": 5000},
+                "journal_storage_mb": 5000, "deliveries_per_month": 60, "card_images": 500},
         features={**{k: True for k in _PLUS_ONLY}, **_SHARED_FEATURES},
     ),
 ]
 
 
 async def ensure_plans(session: AsyncSession) -> None:
-    existing = set((await session.scalars(select(SubscriptionPlan.code))).all())
+    existing = {p.code: p for p in (await session.scalars(select(SubscriptionPlan))).all()}
     for plan in PLAN_DEFINITIONS:
-        if plan["code"] not in existing:
+        row = existing.get(plan["code"])
+        if row is None:
             session.add(SubscriptionPlan(**plan))
+        else:  # dev databases created before a phase added limits
+            row.limits = {**plan["limits"], **(row.limits or {})}
     await session.flush()

@@ -8,6 +8,7 @@
     "dev:web": "pnpm --filter @lluvia/web dev",
     "dev:mobile": "pnpm --filter @lluvia/mobile start",
     "dev:api": "cd apps/api && python -m uvicorn app.main:app --reload --port 8000",
+    "dev:worker": "cd apps/api && python -m app.worker",
     "build:web": "pnpm --filter @lluvia/web build",
     "test:api": "cd apps/api && python -m pytest -q",
     "brand:assets": "node scripts/generate-brand-assets.mjs",

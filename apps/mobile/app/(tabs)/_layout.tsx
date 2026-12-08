@@ -6,6 +6,7 @@ import * as SecureStore from "expo-secure-store";
 import { useEffect } from "react";
 import { Platform, type ColorValue } from "react-native";
 import { api } from "@/lib/api";
+import { usePushTaps } from "@/lib/push";
 import { theme } from "@/lib/theme";
 import { useJournalSyncBridge } from "@/lib/useJournalSync";
 
@@ -38,6 +39,7 @@ const tabIcon = (outline: IconName, filled: IconName) =>
 
 export default function TabsLayout() {
   useRegisterDevice();
+  usePushTaps();
   useJournalSyncBridge();
   return (
     <Tabs

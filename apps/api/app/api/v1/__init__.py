@@ -1,7 +1,8 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
-    contacts, dashboard, devices, exports, groups, health, imports, journal, journal_media, me, moods, occasions, vault,
+    cards, contacts, dashboard, devices, exports, flow, greetings, groups, health, imports, journal, journal_media, me,
+    moods, notifications, occasions, public, vault, webhooks,
 )
 
 router = APIRouter(prefix="/api/v1")
@@ -19,3 +20,9 @@ router.include_router(journal.router)
 router.include_router(journal_media.router)
 router.include_router(moods.router)
 router.include_router(vault.router)
+router.include_router(greetings.router)
+router.include_router(cards.router)
+router.include_router(flow.router)
+router.include_router(notifications.router)
+router.include_router(public.router)
+router.include_router(webhooks.router)

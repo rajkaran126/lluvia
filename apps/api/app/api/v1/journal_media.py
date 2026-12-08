@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.v1.deps import current_profile
 from app.core.db import get_session
 from app.core.errors import ApiError
-from app.models import JournalAttachment, Profile
+from app.models import JournalAttachment, MediaAsset, Profile
 from app.schemas.journal import AttachmentOut, AttachmentUpdate
 from app.services.journal import (
     attachment_out, get_owned_entry, is_sealed, new_object_paths, storage_limit_bytes, storage_used_bytes,
@@ -191,10 +191,12 @@ async def serve_dev_media(path: str, expires: int = Query(...), sig: str = Query
         raise ApiError(403, "forbidden", "This link has expired.")
     att = await session.scalar(select(JournalAttachment).where(
         or_(JournalAttachment.storage_path == path, JournalAttachment.thumbnail_path == path)))
+    card_image = None if att else await session.scalar(select(MediaAsset).where(MediaAsset.storage_path == path))
     data = store.read(path)
-    if att is None or data is None:
+    if (att is None and card_image is None) or data is None:
         raise ApiError(404, "not_found", "File not found.")
-    media_type = "application/octet-stream" if att.is_encrypted else att.mime_type
+    media_type = card_image.mime_type if card_image else (
+        "application/octet-stream" if att.is_encrypted else att.mime_type)
     return Response(content=data, media_type=media_type, headers={
         "Cache-Control": "private, max-age=1800", "X-Content-Type-Options": "nosniff",
         "Content-Disposition": "inline", "Cross-Origin-Resource-Policy": "cross-origin"})

@@ -3,7 +3,7 @@
 The user-facing policy is `apps/web/app/privacy/page.tsx`, a **draft** not yet reviewed by
 counsel. This page records the engineering commitments the code must keep.
 
-## What is stored (Phases 1–3)
+## What is stored (Phases 1–4)
 
 | Data | Where | Notes |
 | --- | --- | --- |
@@ -25,6 +25,13 @@ counsel. This page records the engineering commitments the code must keep.
 | Photos and voice notes | `journal_attachments` + private `journal-media` bucket | Photos are re-encoded (EXIF/GPS removed). Voice notes are stored as uploaded. Vault files are encrypted on the device; the server stores ciphertext and the file size |
 | Moods | `mood_records` | What the person chose: mood, optional intensity, label and note. Never scored or interpreted |
 | Vault keys | `vault_keys` | The Vault key wrapped by the passphrase and by the recovery code, plus KDF parameters. Neither secret is ever sent to LLUVIA |
+| Greetings and their history | `greetings`, `greeting_versions` | Text, settings, recipient name, which provider wrote each version |
+| Templates and cards | `templates`, `cards`, `media_assets` + private card bucket | Card designs; card photos are re-encoded (metadata removed) |
+| Schedules and delivery history | `scheduled_jobs`, `deliveries`, `delivery_attempts` | Recipient address for automated sends, statuses, provider message IDs, error codes |
+| Notifications | `notifications` | Read ones deleted after 180 days, unread after 365 |
+| WhatsApp agreements | `recipient_consents` | The recipient's number, status and dates; the link token is stored only as a hash |
+| Opt-outs | `channel_opt_outs` | A hash of the address that unsubscribed, so it is never emailed again |
+| Push tokens | `device_push_tokens` | One Expo token per device, only after the person turns push on |
 
 ### On the person's devices
 
@@ -76,17 +83,33 @@ Everything above is removed on sign-out, and the phone's Journal privacy screen 
 - Deletion: available today on web (Settings → Delete account), on every plan. It cascades through
   every user-owned table.
 - Export: on every plan, from web Settings. The diary export has Markdown and JSON, with or without
-  media; the account export has everything. Vault content stays encrypted inside both, together
+  media; the account export has everything, including greetings, cards, schedules, delivery
+  history, notifications and card photos (`wishes.json`, `card-images/`). Vault content stays encrypted inside both, together
   with the wrapped key, so only the passphrase or recovery code opens it.
 - Deleting a diary entry wipes its words and files immediately; the empty tombstone is purged after
   30 days.
+
+## Wishes and Flow rules
+
+- **What reaches an AI provider:** the greeting settings, the recipient's name, only the contact
+  details the person allowed for AI on that contact, and notes typed for that greeting. Never the
+  diary, Vault, or other contacts.
+- **Sample text is never called AI.** Development output is labelled "Development sample text".
+- **Nobody is messaged without the person's action.** Manual sharing opens the person's own app.
+  Automated email and WhatsApp are Plus features the person schedules; repeating sends ask for
+  approval each time by default.
+- **WhatsApp consent:** automated WhatsApp messages come from LLUVIA's business number only after
+  the recipient agrees by sending `JOIN <code>` from their own number. LLUVIA never messages them to ask.
+- **Email recipients** can unsubscribe with one click; the address is then blocked for good.
+- **Push previews** are hidden by default ("You have a new reminder.").
+- **Statuses are literal:** "Accepted by provider" is not "Delivered"; simulated sends are labelled.
 
 ## Journal rules
 
 - **Moods are self-reported only.** No scores, diagnoses, risk flags or clinical language. They don't
   influence suggestions.
-- **No guilt mechanics.** No streaks, no "you missed a day" messages. Writing reminders (Phase 4)
-  will be opt-in.
+- **No guilt mechanics.** No streaks, no "you missed a day" messages. Writing reminders are opt-in
+  and their notifications never contain diary text.
 - **Letters:** unsent letters are never sent. Future letters are held closed by the server until
   their date; this is access control, not a cryptographic time-lock, and the UI says so before sealing.
 - **On This Day** can be turned off, and individual entries and dates can be excluded.

@@ -38,6 +38,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import ApiError
 
 BUCKET = "journal-media"
+CARD_BUCKET = "card-media"
 SIGNED_URL_SECONDS = 30 * 60
 MAX_PHOTO_BYTES = 25 * 1024 * 1024
 MAX_AUDIO_BYTES = 50 * 1024 * 1024
@@ -181,21 +182,22 @@ class LocalMediaStore:
 class SupabaseMediaStore:
     """Private bucket via the Storage REST API. The service-role key never leaves the server."""
 
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, bucket: str = BUCKET):
+        self.bucket = bucket
         self.base = settings.supabase_url.rstrip("/") + "/storage/v1"
         self.headers = {"Authorization": f"Bearer {settings.supabase_service_role_key}",
                         "apikey": settings.supabase_service_role_key}
 
     async def put(self, path: str, data: bytes, content_type: str) -> None:
         async with httpx.AsyncClient(timeout=60) as c:
-            r = await c.post(f"{self.base}/object/{BUCKET}/{quote(path)}", content=data,
+            r = await c.post(f"{self.base}/object/{self.bucket}/{quote(path)}", content=data,
                              headers={**self.headers, "Content-Type": content_type, "x-upsert": "false"})
         if r.status_code >= 300:
             raise ApiError(502, "media_upload_failed", "The file couldn't be stored. Please try again.")
 
     async def get(self, path: str) -> bytes | None:
         async with httpx.AsyncClient(timeout=60) as c:
-            r = await c.get(f"{self.base}/object/authenticated/{BUCKET}/{quote(path)}", headers=self.headers)
+            r = await c.get(f"{self.base}/object/authenticated/{self.bucket}/{quote(path)}", headers=self.headers)
         if r.status_code in (400, 404):
             return None
         if r.status_code >= 300:
@@ -206,7 +208,7 @@ class SupabaseMediaStore:
         if not paths:
             return
         async with httpx.AsyncClient(timeout=30) as c:
-            r = await c.request("DELETE", f"{self.base}/object/{BUCKET}", json={"prefixes": paths},
+            r = await c.request("DELETE", f"{self.base}/object/{self.bucket}", json={"prefixes": paths},
                                 headers=self.headers)
         if r.status_code >= 300:
             raise ApiError(502, "media_delete_failed", "The file couldn't be removed. Please try again.")
@@ -214,7 +216,7 @@ class SupabaseMediaStore:
     async def delete_owner(self, owner_id: uuid.UUID) -> None:
         async with httpx.AsyncClient(timeout=30) as c:
             while True:
-                r = await c.post(f"{self.base}/object/list/{BUCKET}", headers=self.headers,
+                r = await c.post(f"{self.base}/object/list/{self.bucket}", headers=self.headers,
                                  json={"prefix": f"{owner_id}/", "limit": 1000})
                 if r.status_code >= 300:
                     raise ApiError(502, "media_delete_failed", "Stored files couldn't be listed for deletion.")
@@ -222,7 +224,7 @@ class SupabaseMediaStore:
                 folders = [f"{owner_id}/{o['name']}" for o in r.json()]
                 paths: list[str] = []
                 for folder in folders:
-                    rr = await c.post(f"{self.base}/object/list/{BUCKET}", headers=self.headers,
+                    rr = await c.post(f"{self.base}/object/list/{self.bucket}", headers=self.headers,
                                       json={"prefix": f"{folder}/", "limit": 1000})
                     paths += [f"{folder}/{o['name']}" for o in rr.json()] if rr.status_code < 300 else []
                 if not paths:
@@ -231,7 +233,7 @@ class SupabaseMediaStore:
 
     async def signed_url(self, path: str, base_url: str) -> str:
         async with httpx.AsyncClient(timeout=15) as c:
-            r = await c.post(f"{self.base}/object/sign/{BUCKET}/{quote(path)}", headers=self.headers,
+            r = await c.post(f"{self.base}/object/sign/{self.bucket}/{quote(path)}", headers=self.headers,
                              json={"expiresIn": SIGNED_URL_SECONDS})
         if r.status_code >= 300:
             raise ApiError(502, "media_unavailable", "This file is temporarily unavailable.")
@@ -241,11 +243,13 @@ class SupabaseMediaStore:
 _local: LocalMediaStore | None = None
 
 
-def get_media_store() -> LocalMediaStore | SupabaseMediaStore:
+def get_media_store(bucket: str = BUCKET) -> LocalMediaStore | SupabaseMediaStore:
+    """Diary media by default; card images use CARD_BUCKET. The local dev store keeps both under MEDIA_DIR
+    (card files live under "<owner>/cards/")."""
     global _local
     settings = get_settings()
     if settings.supabase_url and settings.supabase_service_role_key and not settings.is_sqlite:
-        return SupabaseMediaStore(settings)
+        return SupabaseMediaStore(settings, bucket)
     if settings.app_env not in ("development", "test"):
         raise ApiError(503, "media_storage_unavailable",
                        "Photo and voice storage isn't configured on this server yet.")

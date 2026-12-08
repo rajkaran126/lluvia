@@ -39,6 +39,8 @@ async def compute_entitlements(session: AsyncSession, user_id, today: date) -> E
                                            limit=plan.limits["ai_greetings_per_month"]),
         surprise_pages_this_month=UsageMeter(used=await meter_used("surprise_pages"),
                                              limit=plan.limits["surprise_pages_per_month"]),
+        deliveries_this_month=UsageMeter(used=await meter_used("deliveries"),
+                                         limit=int(plan.limits.get("deliveries_per_month", 0))),
         journal_storage_bytes=UsageMeter(used=await storage_used_bytes(session, user_id),
                                          limit=int(plan.limits.get("journal_storage_mb", 500)) * 1024 * 1024),
         features={k: bool(v) for k, v in plan.features.items()},

@@ -4,19 +4,28 @@
     {
       "name": "api",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd apps\\api && .venv\\Scripts\\python -m uvicorn app.main:app --port 8000"],
+      "runtimeArgs": [
+        "/c",
+        "cd apps\\api && .venv\\Scripts\\python -m uvicorn app.main:app --port 8000"
+      ],
       "port": 8000
     },
     {
       "name": "web",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd apps\\web && pnpm dev"],
+      "runtimeArgs": [
+        "/c",
+        "cd apps\\web && pnpm dev"
+      ],
       "port": 3000
     },
     {
       "name": "web-prod",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd apps\\web && pnpm build && pnpm start"],
+      "runtimeArgs": [
+        "/c",
+        "cd apps\\web && pnpm build && pnpm start"
+      ],
       "port": 3000
     }
   ]

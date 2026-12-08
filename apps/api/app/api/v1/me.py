@@ -13,7 +13,8 @@ from app.schemas import (
     ProfileOut, ProfileUpdate,
 )
 from app.services.entitlements import compute_entitlements
-from app.services.media import get_media_store
+from app.services.flow import resync_owner_reminders
+from app.services.media import CARD_BUCKET, LocalMediaStore, get_media_store
 from app.services.supabase_admin import delete_supabase_auth_user
 
 router = APIRouter(prefix="/me", tags=["profile"])
@@ -38,6 +39,8 @@ async def update_me(
         profile.updated_at = utcnow()
         session.add(AuditLog(actor_id=profile.id, action="profile.updated", target_type="profile",
                              target_id=str(profile.id), metadata_={"fields": sorted(changes)}))
+        if "timezone" in changes:  # reminders to yourself follow your timezone
+            await resync_owner_reminders(session, profile.id)
         await session.commit()
         await session.refresh(profile)
     return profile
@@ -78,6 +81,9 @@ async def update_preferences(
     if changes:
         prefs.version += 1
         prefs.updated_at = utcnow()
+        if "notifications" in changes:  # the reminder time may have changed
+            await session.flush()
+            await resync_owner_reminders(session, profile.id)
         await session.commit()
         await session.refresh(prefs)
     return _prefs_out(prefs)
@@ -104,6 +110,8 @@ async def delete_me(
         store = None
     if store is not None:
         await store.delete_owner(user_id)
+        if not isinstance(store, LocalMediaStore):  # the local store keeps card images in the same folder
+            await get_media_store(CARD_BUCKET).delete_owner(user_id)
     if settings.supabase_url and settings.supabase_service_role_key:
         await delete_supabase_auth_user(settings, user_id)
     else:

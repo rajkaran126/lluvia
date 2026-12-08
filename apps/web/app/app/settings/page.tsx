@@ -104,7 +104,7 @@ function PrivacySection() {
 
   if (!prefs.data) return <div className="h-40 animate-pulse rounded-lg bg-soft-blush/50" />;
   const p = prefs.data;
-  const setNotif = (key: keyof UserPreferences["notifications"], v: boolean) =>
+  const setNotif = (key: Exclude<keyof UserPreferences["notifications"], "reminder_time">, v: boolean) =>
     update.mutate({ notifications: { ...p.notifications, [key]: v } });
 
   return (
@@ -117,12 +117,23 @@ function PrivacySection() {
       <Toggle id="journal_ai_enabled" label="Allow AI help with my journal"
         hint="Off by default. Even when on, AI only sees entries you select, and never Vault content on our servers."
         checked={p.journal_ai_enabled} onChange={(v) => update.mutate({ journal_ai_enabled: v })} />
-      <Toggle id="occasion_reminders" label="Occasion reminders" checked={p.notifications.occasion_reminders}
-        onChange={(v) => setNotif("occasion_reminders", v)} />
-      <Toggle id="journal_reminders" label="Gentle journaling reminders" hint="No streaks, no guilt — just a nudge if you'd like one."
+      <Toggle id="occasion_reminders" label="Occasion reminders"
+        hint="Before each birthday, anniversary and occasion in My Circle, on the days you chose for it."
+        checked={p.notifications.occasion_reminders} onChange={(v) => setNotif("occasion_reminders", v)} />
+      <div className="flex items-start justify-between gap-6 py-3">
+        <div>
+          <label htmlFor="reminder_time" className="font-medium text-deep-burgundy">Reminder time</label>
+          <p id="reminder_time-hint" className="mt-0.5 text-sm text-muted-rose">When occasion reminders arrive, in your timezone.</p>
+        </div>
+        <input id="reminder_time" type="time" step={60} aria-describedby="reminder_time-hint" className="input-sm w-32"
+          value={p.notifications.reminder_time ?? "09:00"}
+          onChange={(e) => { if (/^\d{2}:\d{2}$/.test(e.target.value)) update.mutate({ notifications: { ...p.notifications, reminder_time: e.target.value } }); }} />
+      </div>
+      <Toggle id="journal_reminders" label="Gentle journaling reminders"
+        hint="No streaks, no guilt. Choose the days and time in Flow; switching this off pauses them."
         checked={p.notifications.journal_reminders} onChange={(v) => setNotif("journal_reminders", v)} />
-      <Toggle id="delivery_updates" label="Delivery updates" checked={p.notifications.delivery_updates}
-        onChange={(v) => setNotif("delivery_updates", v)} />
+      <Toggle id="delivery_updates" label="Delivery updates" hint="A notification when a scheduled greeting is sent, or couldn't be."
+        checked={p.notifications.delivery_updates} onChange={(v) => setNotif("delivery_updates", v)} />
       <Toggle id="reduce_motion" label="Reduce motion" hint="Also follows your system setting automatically."
         checked={p.reduce_motion} onChange={(v) => update.mutate({ reduce_motion: v })} />
     </div>
@@ -358,7 +369,7 @@ export default function SettingsPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <h1 className="font-display text-4xl text-deep-burgundy">Settings</h1>
       <Section id="profile" title="Profile"><ProfileSection /></Section>
-      <Section id="privacy" title="Privacy & notifications" description="Changes save automatically. LLUVIA doesn't send notifications or reminders yet (they arrive with Flow); your choices here are kept for then."><PrivacySection /></Section>
+      <Section id="privacy" title="Privacy & notifications" description="Changes save automatically. Reminders appear in Notifications (the bell); push to your phone works once it's switched on for this server."><PrivacySection /></Section>
       <Section id="journal" title="Journal" description="On This Day, the Private Vault, storage and exports."><JournalSection /></Section>
       <Section id="devices" title="Devices" description="Everywhere your account is signed in."><DevicesSection /></Section>
       <Section id="plan" title="Plan & usage"><PlanSection /></Section>

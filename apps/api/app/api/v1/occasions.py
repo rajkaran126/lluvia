@@ -12,6 +12,7 @@ from app.core.errors import ApiError
 from app.models import Contact, Occasion, Profile, utcnow
 from app.schemas.circle import CalendarItem, CalendarOut, OccasionCreate, OccasionOut, OccasionUpdate
 from app.services import circle
+from app.services.flow import sync_occasion_reminder
 from app.services.ics import occasions_to_ics
 from app.services.occasions import occurrences_between
 
@@ -64,6 +65,8 @@ async def create_occasion(body: OccasionCreate, profile: Profile = Depends(curre
         timezone=profile.timezone,
     )
     session.add(occasion)
+    await session.flush()
+    await sync_occasion_reminder(session, occasion)
     await session.commit()
     return circle.occasion_out(occasion, local_today(profile))
 
@@ -83,6 +86,7 @@ async def update_occasion(occasion_id: uuid.UUID, body: OccasionUpdate, profile:
     if occasion.recurrence == "none" and not occasion.year_known:
         raise ApiError(422, "validation_failed", "A one-time occasion needs a year.")
     circle.bump(occasion)
+    await sync_occasion_reminder(session, occasion)
     await session.commit()
     return circle.occasion_out(occasion, today)
 
@@ -93,6 +97,7 @@ async def delete_occasion(occasion_id: uuid.UUID, profile: Profile = Depends(cur
     occasion = await _owned_occasion(session, profile.id, occasion_id, for_update=True)
     occasion.deleted_at = utcnow()
     circle.bump(occasion)
+    await sync_occasion_reminder(session, occasion)
     await session.commit()
     return Response(status_code=204)
 

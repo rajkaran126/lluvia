@@ -1,6 +1,6 @@
 # LLUVIA — implementation status
 
-Last updated: 2026-12-07 · Build phase: **3 (My Journal, moods, Private Vault, export, offline)**
+Last updated: 2026-12-08 · Build phase: **4 (Wishes, card studio, Flow scheduling, notifications)**
 
 Legend:
 - ✅ **Done**: built and verified as described in the notes column.
@@ -49,7 +49,7 @@ device or an app store yet. See [Known limitations](#known-limitations).
 | Web | Onboarding | ✅ | Name, language, timezone |
 | Web | Settings: profile, privacy toggles, devices, plan, delete account | ✅ | Journal AI off by default; "hide journal previews" on by default |
 | Mobile | Native dashboard (Home) | ✅ | Matches the approved mockup; pull to refresh; typecheck + Android bundle + `expo-doctor` pass |
-| Mobile | Tabs: Home, Circle, Create, Journal, Profile | ✅ | Circle (Phase 2) and Journal (Phase 3) are live; Create lists §7.4 items marked SOON |
+| Mobile | Tabs: Home, Circle, Create, Journal, Profile | ✅ | Circle, Journal, Wishes and Flow are live. Create opens diary entries, AI greetings, cards and reminders; later-phase items stay marked SOON |
 | Mobile | Profile: plan meters, sign out | 🟡 | Privacy settings, devices and deletion are web-only for now, and the screen says so |
 | Mobile | Device registration | ✅ | Once per install; revocable from web settings |
 | Mobile | Store binaries | ⬜ | EAS profiles exist; nothing has been built or signed |
@@ -114,15 +114,44 @@ device or an app store yet. See [Known limitations](#known-limitations).
 | Mobile | Journal lock (biometrics) | ✅ | Face ID / Touch ID / fingerprint with passcode fallback; re-locks after a minute in the background. An access lock, not encryption, and the screen says so |
 | Mobile | Private Vault | 🟡 | Unlock with the passphrase, or with biometrics after opting in (the key is kept in secure hardware behind biometric authentication; biometrics aren't part of the encryption). Locks when the app leaves the foreground and after the auto-lock time; open Vault entries are saved first. Read, write, photos and voice notes work. **Set-up, recovery and passphrase changes are web-only**, and the app says so. scrypt runs in JavaScript (Hermes), so unlocking with the passphrase may take several seconds; a progress figure is shown |
 | Mobile | Checks | 🟡 | Typecheck, Android and iOS Metro bundles and `expo-doctor` (20/20) pass. **Nothing has been run on a device or emulator** |
-| Not built | Notifications and writing reminders | ⬜ | Arrive with Flow (Phase 4). The settings page says so |
+| Phase 4 | Notifications and writing reminders | ✅ | Built in Phase 4 (see below) |
 | Not built | Video and document attachments; moving an existing entry into the Vault; Journal AI (Muse) | ⬜ | Muse permission per entry is stored (off by default) but nothing reads entries |
 | Not built | Biometric lock on the web | ⬜ | Browsers have no equivalent; the Vault's passphrase is the web protection |
+
+## Phase 4 — Wishes, card studio, Flow
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Data | Migration `20261209000001_wishes_flow.sql` | ✅ | `greetings`, `greeting_versions`, `templates`, `cards`, `media_assets`, `scheduled_jobs`, `deliveries`, `delivery_attempts`, `notifications`, `recipient_consents`, `channel_opt_outs`, `webhook_events`, with RLS. `pnpm db:check` passes (incl. cross-user isolation, notification kinds limited to the defined ones, cards versioned) |
+| API | Tests | ✅ | 117 API tests in total: 13 Wishes, 26 Flow |
+| Wishes | AI greetings: occasion, 11 languages (English, Hindi, Telugu, Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Spanish), 8 tones, length, emoji, emotion/humour/formality/personal sliders, notes, 3 variations | 🔌 | Gemini first, Groq as fallback (tested with mocked providers). **Neither has been called with a real key.** Without keys, development uses a labelled sample-text generator: English only, can't translate or change tone, and every screen says "Development sample text", never "AI". Outside development, AI is reported as unavailable |
+| Wishes | Privacy of AI prompts | ✅ | Only the contact details the person allowed for AI are sent (tested); the diary is never used. Notes are passed as information, not instructions |
+| Wishes | Allowance | ✅ | Free 10, Plus 50 per month; generation is idempotent (retries aren't charged twice) and a failed generation is refunded (tested). Sample text counts too, so the meter behaves the same as with a provider |
+| Wishes | Editing, versions, restore, conflicts, favourites, search, templates (17 greeting, 8 card), save as template | ✅ | Autosave with version checks; a conflict loads the latest text and keeps yours in History. Verified in the browser |
+| Wishes | Translate, change tone, fix grammar | 🔌 | Provider-backed. In development, grammar is a light local tidy and translate/tone are disabled with a reason |
+| Wishes | Share it yourself: copy, WhatsApp link (`wa.me`), email (`mailto:`), system share sheet | ✅ | Opens the person's own app with the text filled in; LLUVIA sends nothing |
+| Cards | Web card studio (Fabric.js 7) | ✅ | Text, photos, shapes, 12 stickers, metallic gradients, layers (hide/lock/order), align, undo/redo (100 steps), keyboard moves, autosave, PNG/JPEG download, save as template. Verified in the browser |
+| Cards | Mobile touch editor | 🟡 | Same document format. Tap to select, drag to move, buttons to move/resize/rotate/reorder (an alternative to dragging), text editing, colours, stickers, shapes, photos (uploaded, metadata stripped on the server), background, layers, undo/redo, autosave, share as PNG/JPEG. **Limits:** metallic gradients on text render as a solid colour on the phone (the editor says so); exports are at screen resolution; no pinch gestures. Typecheck and bundles only; **not run on a device** |
+| Cards | Attaching cards to scheduled sends | ⬜ | Scheduled sends carry the greeting text only, and the UI says so |
+| Flow | Scheduling engine | ✅ | Timezone-aware (DST gaps and overlaps, 31st-of-month, Feb 29 policies), once/daily/weekly (chosen days)/monthly/yearly, end dates. Missed runs within a grace window still run (reminders 12 h, sends 6 h); older ones are marked **Missed**, never sent late. Tested |
+| Flow | Occasion reminders | ✅ | Derived from occasions and reminder offsets; follow edits, deletions and timezone changes (tested). Arrive at the reminder time in Settings. Link opens a greeting composer for that occasion |
+| Flow | Diary reminders (§13.6) and custom reminders | ✅ | Diary reminder notifications never contain diary text, and respect the "journal reminders" switch (tested). Repeating reminders are Plus |
+| Flow | Honest statuses | ✅ | Scheduled → Queued → Sending → Accepted by provider → Delivered / Failed / Cancelled / Missed. "Accepted by provider" is not shown as delivered. Simulated deliveries carry a flag and are labelled "simulated" everywhere (tested) |
+| Flow | Retries | ✅ | Transient failures retry after 1 min, 5 min, 25 min and 2 h (5 attempts), then the person is notified and the send refunded (tested) |
+| Flow | Automated email (Resend) | 🔌 | Plus only, 60 sends a month, optional approval before each send (on by default for repeating sends), plan re-checked at send time, one-click unsubscribe link, webhook marks delivered / bounces (Svix signature verified, tested). In development, emails are written to `apps/api/.outbox/` and marked simulated. **Never sent through Resend for real** |
+| Flow | Automated WhatsApp (Meta WhatsApp Business Platform) | 🔌 | From LLUVIA's business sender only, with an approved template, behind the `automated_whatsapp` flag, and **only after the recipient agrees by sending `JOIN <code>` from their own number** (tested with mocked webhooks). The owner shares the consent link themselves. In development a labelled page simulates the agreement. **No Meta account, template or number has been set up** |
+| Flow | Push notifications (Expo) | 🔌 | Off unless `PUSH_ENABLED`. The phone registers only when the person taps "Turn on push" in Flow, and only in a build with an EAS project id. Previews are hidden by default ("You have a new reminder."); diary content is never included. Taps open the matching screen. **Never sent to a real device** |
+| Flow | Worker and production scheduling | 🟡 | `pnpm dev:worker` (or `python -m app.worker`) dispatches every 30 s and reconciles occasion reminders every 10 min. `POST /api/v1/internal/flow/tick` (bearer secret) lets an external scheduler drive it. **Cloud Scheduler / Cloud Tasks are not configured** |
+| Flow | Notification centre | ✅ | Web bell with unread badge and the Notifications page; mobile bell and screen. Read notifications kept 180 days, unread 365 (worker prunes). Verified in the browser |
+| Flow | Data export | ✅ | The account data export now includes `wishes.json` (greetings with history, templates, cards, schedules, deliveries, notifications, WhatsApp agreements without their link tokens) and card photos (tested) |
+| Web | Wishes library, composer, greeting editor, card studio, Flow, notifications, consent and unsubscribe pages | ✅ | Verified in the browser in demo mode (Free plan). **The Plus email/WhatsApp scheduling path is covered by API tests but wasn't clicked through in the browser** |
+| Web | Web push (VAPID) | ⬜ | Not built; the web uses the in-app notification centre |
+| Mobile | Wishes list, composer, greeting editor (AI tools, versions, sharing), card editor, Flow, new reminder / schedule, notifications | 🟡 | Typecheck, Android and iOS Metro bundles and `expo-doctor` (20/20) pass. **Nothing has been run on a device or emulator** |
 
 ## Later phases (not started)
 
 | Phase | Scope |
 | --- | --- |
-| 4 | Wishes (AI greetings), reminders and scheduled delivery, Flow |
 | 5 | Muse, Memories |
 | 6 | Moments (surprise pages), gifts, invitations, voice greetings |
 | Billing | Razorpay / Play / App Store subscriptions (Plus ₹49/month, ₹499/year) |
@@ -138,8 +167,11 @@ device or an app store yet. See [Known limitations](#known-limitations).
   is therefore unverified.
 - **Local dev database:** `apps/api/lluvia-dev.db` is never migrated. Delete it after pulling a
   schema change (it holds fictional demo data only).
-- **Reminders aren't delivered yet.** Occasions store reminder offsets, but notifications arrive
-  with Flow (Phase 4). The UI doesn't promise reminders.
+- **No real messaging or AI provider has been used.** Gemini, Groq, Resend, Meta WhatsApp and Expo push
+  are written to their documented APIs and tested with mocks; development uses clearly labelled
+  stand-ins (sample text, a local email outbox, simulated WhatsApp). Nothing claims a real send.
+- **Reminders need the worker running.** Locally that's `pnpm dev:worker`; in production a scheduler must
+  call the tick endpoint. Cloud Scheduler / Cloud Tasks are not set up.
 - **No rate limiting** on the API yet. Add it at the edge (Cloud Armor / API gateway) or in the app
   before public launch.
 - **No global search or quick-create** in the web header. They were left out rather than shipped

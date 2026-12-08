@@ -71,6 +71,13 @@
         {
           "faceIDPermission": "LLUVIA can use Face ID to lock your journal and to unlock your Private Vault on this phone."
         }
+      ],
+      "expo-sharing",
+      [
+        "expo-notifications",
+        {
+          "color": "#C9184A"
+        }
       ]
     ],
     "experiments": {

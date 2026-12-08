@@ -60,3 +60,6 @@ test-results/
 *.pem
 *.key
 service-account*.json
+
+# Development email outbox (Flow dev adapter)
+.outbox/

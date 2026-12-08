@@ -9,7 +9,7 @@ import type { DashboardSummary } from "@lluvia/contracts";
 import { GiftIllustration } from "@/components/GiftIllustration";
 import { LluviaMark } from "@/components/LluviaMark";
 import { Card, Eyebrow, MetallicButton } from "@/components/ui";
-import { useDashboard, useProfile } from "@/lib/queries";
+import { useDashboard, useNotifications, useProfile } from "@/lib/queries";
 import { signOut } from "@/lib/session";
 import { theme } from "@/lib/theme";
 
@@ -80,8 +80,10 @@ function Home({ data, timezone }: { data: DashboardSummary; timezone?: string })
             <Text style={styles.body}>Add the people you love and LLUVIA will remind you in good time.</Text>
           )}
           <MetallicButton
-            label={hero ? "Create a Surprise  →" : "Add people"}
-            onPress={() => router.push(hero ? "/create" : "/circle")}
+            label={hero ? "Write a greeting  →" : "Add people"}
+            onPress={() => (hero
+              ? router.push({ pathname: "/wishes/new", params: { ...(hero.contact_id ? { contact: hero.contact_id, occasion: hero.id } : {}), type: hero.kind } })
+              : router.push("/circle"))}
             style={{ marginTop: 10 }}
           />
         </View>
@@ -95,7 +97,7 @@ function Home({ data, timezone }: { data: DashboardSummary; timezone?: string })
       <View style={{ flexDirection: "row", gap: 12 }}>
         <Stat icon="people" value={data.stats.circle_count} label="My Circle" onPress={() => router.push("/circle")} />
         <Stat icon="calendar" value={data.stats.upcoming_count} label="Upcoming" onPress={() => router.push("/calendar")} />
-        <Stat icon="paper-plane" value={data.stats.scheduled_count} label="Scheduled" onPress={() => router.push("/create")} />
+        <Stat icon="paper-plane" value={data.stats.scheduled_count} label="Scheduled" onPress={() => router.push("/flow")} />
       </View>
 
       <Pressable onPress={() => router.push("/journal")} accessibilityRole="button" accessibilityLabel={`My Journal. ${data.journal_prompt}`}>
@@ -108,7 +110,7 @@ function Home({ data, timezone }: { data: DashboardSummary; timezone?: string })
 
       <Text style={styles.section} accessibilityRole="header">Create something beautiful</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
-        <Tile icon="mail-open-outline" title="LLUVIA Wishes" body="Personalised greetings" onPress={() => router.push("/create")} />
+        <Tile icon="mail-open-outline" title="LLUVIA Wishes" body="Personalised greetings" onPress={() => router.push("/wishes")} />
         <Tile icon="gift-outline" title="LLUVIA Moments" body="Interactive surprises" onPress={() => router.push("/create")} />
         <Tile icon="sparkles-outline" title="LLUVIA Muse" body="Your AI companion" onPress={() => router.push("/create")} />
         <Tile icon="heart-outline" title="LLUVIA Memories" body="Preserve your moments" onPress={() => router.push("/create")} />
@@ -135,6 +137,8 @@ function Home({ data, timezone }: { data: DashboardSummary; timezone?: string })
 export default function HomeScreen() {
   const router = useRouter();
   const dashboard = useDashboard();
+  const notifications = useNotifications();
+  const unread = notifications.data?.unread ?? 0;
   const profile = useProfile();
   const unauthorised = dashboard.error instanceof ApiError && dashboard.error.status === 401;
 
@@ -149,11 +153,18 @@ export default function HomeScreen() {
           <LluviaMark size={36} />
           <Text style={styles.wordmark}>LLUVIA</Text>
         </View>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <Pressable onPress={() => router.push("/notifications")} accessibilityRole="button" hitSlop={8}
+          accessibilityLabel={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}>
+          <Ionicons name="notifications-outline" size={26} color={theme.colors.deepBurgundy} />
+          {unread > 0 && <View style={styles.badge}><Text style={styles.badgeText}>{unread > 9 ? "9+" : unread}</Text></View>}
+        </Pressable>
         <Pressable onPress={() => router.push("/profile")} accessibilityRole="button" accessibilityLabel="Profile">
           <LinearGradient {...theme.gradient("metallicRosePink")} style={styles.headerAvatar}>
             <Text style={styles.avatarText}>{(profile.data?.display_name || "?").charAt(0).toUpperCase()}</Text>
           </LinearGradient>
         </Pressable>
+        </View>
       </View>
       <ScrollView
         contentContainerStyle={{ padding: 20, gap: 18, paddingBottom: 40 }}
@@ -176,6 +187,11 @@ export default function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  badge: {
+    position: "absolute", top: -4, right: -6, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4,
+    backgroundColor: "#C9184A", alignItems: "center", justifyContent: "center",
+  },
+  badgeText: { color: "#fff", fontFamily: theme.fonts.semibold, fontSize: 10 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 8 },
   wordmark: { fontFamily: theme.fonts.display, fontSize: 24, letterSpacing: 3, color: "#A4133C" },
   headerAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },

@@ -84,6 +84,17 @@ reads directly (for example Supabase Realtime) only ever sees its own rows.
 | Export | `GET /journal/export` (diary) and `GET /me/export` (everything) stream a zip: Markdown + JSON per entry, optional media, and Vault entries/files still encrypted with the wrapped key material. |
 | Web offline shell | `public/sw.js` caches built static assets and journal page navigations (network first) and never caches API responses. It registers only in production builds or with `NEXT_PUBLIC_ENABLE_SW=1`; sign-out deletes its caches. |
 
+## Wishes and Flow (Phase 4)
+
+| Concern | How it works |
+| --- | --- |
+| AI greetings | `services/ai.py` tries Gemini, then Groq. Prompts carry only the occasion, settings, the recipient's name, the contact details the person allowed for AI, and the person's notes (as data, never as instructions). The diary is never read. `services/dev_generator.py` is a development stand-in whose output is labelled sample text (`provider: "dev"`, `ai_status.simulated`). Generation takes an `Idempotency-Key`; usage is charged once and refunded on failure. |
+| Greetings | `greetings` with optimistic `version`; every change appends a `greeting_versions` row (generated, translated, tone, grammar, manual, restored), so History can compare and restore. |
+| Card document | One JSON format (`CardDoc`, version 1) shared by the web Fabric.js studio and the phone's touch editor, validated server-side (`services/card_doc.py`: element types, paint values, sizes, unique IDs, image assets owned by the caller). Stickers and heart/star shapes are SVG paths in a 100×100 box (`STICKER_PATHS`), so both editors draw the same art. Photos are re-encoded on upload and served by signed URLs. |
+| Scheduling | `scheduled_jobs` holds the rule (local time, timezone, recurrence, weekdays, Feb-29 policy, end date) and `next_run_at`. `services/flow.py` computes occurrences with `zoneinfo` (DST gaps run at the first valid instant; overlaps run once). The worker (`python -m app.worker`) claims due jobs every 30 s, creates one `deliveries` row per occurrence (unique per job and time, so a retry can't double-send), and reconciles occasion reminders every 10 minutes. `POST /internal/flow/tick` lets an external scheduler drive the same code. |
+| Channels | `services/channels.py`: in-app notifications, Expo push, Resend email, Meta WhatsApp (business sender, approved template, recipient consent, feature flag). Development adapters (`dev-outbox`, `dev-whatsapp`) mark every result `simulated`. A delivery is `submitted` when the provider accepts it and `delivered` only when a signed webhook says so. Transient failures retry 4 times with backoff. |
+| Notifications | `notifications` rows are the record; push is best effort. Links are web paths; the phone maps them to screens (`routeForLink`). |
+
 ## Errors
 
 Every API error has the shape `{"error": {"code", "message", "details"}}`. The client maps network

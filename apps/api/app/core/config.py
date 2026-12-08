@@ -21,6 +21,45 @@ class Settings(BaseSettings):
     media_dir: str = "./.media"
     media_signing_secret: str = ""  # empty -> a random per-process secret (dev URLs expire on restart)
 
+    # Links in emails and consent pages.
+    public_web_url: str = "http://localhost:3000"
+    public_api_url: str = "http://localhost:8000"
+    # Signs unsubscribe links. Empty -> random per process (development only; links break on restart).
+    link_signing_secret: str = ""
+
+    # AI greetings (spec §30.5): Gemini first, Groq as fallback. With neither key, development and test
+    # use a labelled sample-text generator; other environments report AI as unavailable.
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    groq_api_key: str = ""
+    groq_model: str = "llama-3.3-70b-versatile"
+    ai_timeout_seconds: float = 25.0
+
+    # Email (Resend). Without a key, development writes messages to DEV_OUTBOX_DIR and marks them simulated.
+    resend_api_key: str = ""
+    resend_webhook_secret: str = ""
+    email_from: str = "LLUVIA <greetings@lluvia.example>"
+    dev_outbox_dir: str = "./.outbox"
+
+    # Automated WhatsApp via the Meta WhatsApp Business Platform (business sender, approved template,
+    # recipient consent). Also gated by the `automated_whatsapp` feature flag.
+    whatsapp_access_token: str = ""
+    whatsapp_phone_number_id: str = ""
+    whatsapp_template_name: str = ""
+    whatsapp_template_language: str = "en"
+    whatsapp_app_secret: str = ""
+    whatsapp_verify_token: str = ""
+    whatsapp_graph_version: str = "v21.0"
+    # The business number recipients message to confirm consent (digits with country code, e.g. 9198xxxxxxxx).
+    whatsapp_business_number: str = ""
+
+    # Push (Expo push service). Off unless enabled; EXPO_ACCESS_TOKEN is optional (enhanced security).
+    push_enabled: bool = False
+    expo_access_token: str = ""
+
+    # Cloud Scheduler calls POST /api/v1/internal/flow/tick with this bearer secret. Empty -> route disabled.
+    flow_tick_secret: str = ""
+
     auth_dev_bypass: bool = False
     dev_auto_seed: bool = False
 
@@ -35,6 +74,15 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def is_dev(self) -> bool:
+        return self.app_env in ("development", "test")
+
+    @property
+    def whatsapp_configured(self) -> bool:
+        return bool(self.whatsapp_access_token and self.whatsapp_phone_number_id and self.whatsapp_template_name
+                    and self.whatsapp_business_number)
 
     @property
     def is_sqlite(self) -> bool:
