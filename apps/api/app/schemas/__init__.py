@@ -78,6 +78,7 @@ class PreferencesOut(BaseModel):
     hide_journal_previews: bool
     reduce_motion: bool
     journal_ai_enabled: bool
+    memory_ai_enabled: bool
     on_this_day_enabled: bool
     on_this_day_excluded_dates: list[date]
     vault_auto_lock_minutes: int
@@ -89,6 +90,7 @@ class PreferencesUpdate(BaseModel):
     hide_journal_previews: bool | None = None
     reduce_motion: bool | None = None
     journal_ai_enabled: bool | None = None
+    memory_ai_enabled: bool | None = None
     on_this_day_enabled: bool | None = None
     on_this_day_excluded_dates: list[date] | None = Field(default=None, max_length=1000)
     vault_auto_lock_minutes: int | None = Field(default=None, ge=1, le=60)

@@ -10,11 +10,11 @@ import { newIdempotencyKey } from "@lluvia/api-client";
 import { FormError } from "@/components/auth/AuthShell";
 import { Icons } from "@/components/icons";
 import {
-  AIAvailabilityNote, AIUsageMeter, DevNotice, GreetingControls, type GreetingSettings,
+  AIAvailabilityNote, AIUsageMeter, ContextUsedNote, DevNotice, GreetingControls, type GreetingSettings,
 } from "@/components/wishes/GreetingControls";
 import { api } from "@/lib/api";
 import { AI_FIELDS, errorMessage } from "@/lib/circle";
-import { invalidateWishes, queryKeys, useAIStatus, useContact, useContacts, useProfile } from "@/lib/queries";
+import { invalidateWishes, queryKeys, useAIStatus, useContact, useContacts, usePreferences, useProfile } from "@/lib/queries";
 import { greetingOccasionFor, isPlanError } from "@/lib/wishes";
 
 const CONTEXT_FIELDS = ["interests", "hobbies", "favourite_colours", "favourite_foods", "nickname", "notes"];
@@ -25,6 +25,7 @@ function Composer() {
   const qc = useQueryClient();
   const profile = useProfile();
   const ai = useAIStatus();
+  const prefs = usePreferences();
   const contacts = useContacts({ sort: "name", limit: 200 });
 
   const [contactId, setContactId] = useState<string>(params.get("contact") ?? "");
@@ -160,17 +161,15 @@ function Composer() {
               <label className="flex items-start gap-3">
                 <input type="checkbox" className="mt-1 h-4 w-4 accent-[#C9184A]" aria-labelledby="use-details" aria-describedby="use-details-hint"
                   checked={settings.options.use_contact_details}
-                  disabled={!contact.data?.ai_context_allowed || sharedFields.length === 0}
+                  disabled={!contact.data?.ai_context_allowed}
                   onChange={(e) => setSettings({ ...settings, options: { ...settings.options, use_contact_details: e.target.checked } })} />
                 <span>
                   <span id="use-details" className="font-medium text-deep-burgundy">Use what I&apos;ve saved about them</span>
                   <span id="use-details-hint" className="mt-0.5 block text-sm text-muted-rose">
                     {!contact.data ? "Loading…"
                       : !contact.data.ai_context_allowed
-                        ? "Off for this person. Turn on AI context on their page in My Circle to use their details."
-                        : sharedFields.length === 0
-                          ? "No details are allowed for AI on their page yet."
-                          : `Sends only: ${sharedFields.map((f) => f.label.toLowerCase()).join(", ")}. Your diary is never used.`}
+                        ? "Off for this person. Turn on AI permissions on their page in My Circle to use what you've saved."
+                        : `Sends only ${sharedFields.length ? `${sharedFields.map((f) => f.label.toLowerCase()).join(", ")} and ` : ""}their memories that allow AI${prefs.data && !prefs.data.memory_ai_enabled ? " (memory AI is off in Settings, so none)" : ""}. Your diary is never used.`}
                   </span>
                 </span>
               </label>
@@ -209,6 +208,7 @@ function Composer() {
         <section aria-labelledby="variations-title" className="mt-6 space-y-4">
           <h2 id="variations-title" className="font-display text-2xl text-deep-burgundy">Pick one to edit</h2>
           <DevNotice notice={result.notice} />
+          <ContextUsedNote used={result.context_used} />
           <ol className="grid gap-4">
             {result.variations.map((v, i) => (
               <li key={v.id} className="card p-5">

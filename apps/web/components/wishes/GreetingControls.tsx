@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { AIStatus, AIUsage, GreetingLength, GreetingOccasion, GreetingOptions, GreetingTone } from "@lluvia/contracts";
+import type { AIStatus, AIUsage, ContextUsed, GreetingLength, GreetingOccasion, GreetingOptions, GreetingTone } from "@lluvia/contracts";
 import {
   GREETING_LANGUAGES, GREETING_OCCASION_LABELS, GREETING_OCCASIONS, GREETING_TONE_LABELS, GREETING_TONES,
 } from "@lluvia/contracts";
@@ -59,6 +59,27 @@ export function AIAvailabilityNote({ status }: { status: AIStatus | undefined })
     );
   }
   return null;
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  interests: "interests", hobbies: "hobbies", favourite_colours: "favourite colours", favourite_foods: "favourite foods",
+  nickname: "nickname", notes: "notes",
+};
+
+/** Says what the AI request was given about the person (source attribution). */
+export function ContextUsedNote({ used }: { used: ContextUsed | null | undefined }) {
+  if (!used) return null;
+  const parts = [
+    used.fields.length ? `their ${used.fields.map((f) => FIELD_LABELS[f] ?? f).join(", ")}` : null,
+    used.memories.length ? `${used.memories.length === 1 ? "a memory" : `${used.memories.length} memories`} (${used.memories.map((m) => `“${m.title}”`).join(", ")})` : null,
+    used.previous_greetings ? "your recent greetings to them, to avoid repeating" : null,
+    used.writing_style ? "your writing-style examples" : null,
+  ].filter(Boolean);
+  return (
+    <p className="text-xs text-muted-rose">
+      {parts.length ? `Written using ${parts.join("; ")}.` : "Nothing you've saved about them was used."}
+    </p>
+  );
 }
 
 export function DevNotice({ notice }: { notice: string | null | undefined }) {

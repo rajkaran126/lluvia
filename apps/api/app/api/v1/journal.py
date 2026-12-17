@@ -6,15 +6,15 @@ from datetime import date, datetime, timedelta
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
-from sqlalchemy import and_, func, not_, or_, select
+from sqlalchemy import and_, delete, func, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import current_profile, local_today
 from app.core.db import get_session
 from app.core.errors import ApiError
 from app.models import (
-    Contact, Journal, JournalAttachment, JournalCategory, JournalEntry, MoodRecord, Profile, UserPreferences,
-    VaultKey, utcnow,
+    Contact, Journal, JournalAttachment, JournalCategory, JournalEntry, JournalEntryEmbedding, MoodRecord, Profile,
+    UserPreferences, VaultKey, utcnow,
 )
 from app.schemas.journal import (
     CategoryCreate, CategoryOut, CategoryUpdate, EntryCreate, EntryOut, EntryPage, EntryType, EntryUpdate,
@@ -22,6 +22,7 @@ from app.schemas.journal import (
 )
 from app.services import journal_doc
 from app.services.circle import bump, conflict
+from app.services.memories import mark_source_deleted
 from app.services.journal import (
     aware, ensure_default_journal, entry_out, get_owned_entry, is_sealed, summaries, wipe_entry,
 )
@@ -413,14 +414,21 @@ async def update_entry(entry_id: uuid.UUID, body: EntryUpdate, request: Request,
         else:  # nullable links and Vault ciphertext
             setattr(entry, field, value)
     bump(entry)
+    if not entry.ai_allowed or entry.is_vault or is_sealed(entry):  # AI no longer allowed: drop its search vector
+        await session.execute(delete(JournalEntryEmbedding).where(JournalEntryEmbedding.entry_id == entry.id))
     await session.commit()
     return await entry_out(session, entry, base_url)
 
 
 @router.delete("/entries/{entry_id}", status_code=204)
 async def delete_entry(entry_id: uuid.UUID, profile: Profile = Depends(current_profile),
-                       session: AsyncSession = Depends(get_session)):
+                       session: AsyncSession = Depends(get_session),
+                       derived_memories: Literal["keep", "delete"] = Query(default="keep")):
+    """Memories the person approved from this entry are kept (marked "source deleted") unless they ask to
+    delete them too. The apps ask before deleting an entry that has any."""
     entry = await get_owned_entry(session, profile.id, entry_id, for_update=True)
+    await mark_source_deleted(session, profile.id, entry.id, delete_memories=derived_memories == "delete",
+                              now=utcnow())
     await wipe_entry(session, entry)
     await session.commit()
     return Response(status_code=204)

@@ -113,6 +113,17 @@ credentials mode is off.
 - Card photo uploads: JPEG/PNG/WebP only, re-encoded (metadata stripped), per-plan count limit;
   a card may only reference its owner's images.
 
+## AI and prompt safety (Phase 5)
+
+- Everything passed to a model (diary text, memories, notes, style examples, tool results) is wrapped
+  as data in tagged blocks, and system prompts say text inside them is information, not instructions.
+- Model output is parsed into strict schemas. Muse tool calls are validated (unknown tools, bad
+  arguments and IDs the person doesn't own are rejected), limited to 4 steps × 3 calls, and every
+  data-changing call becomes a proposal that the person must approve; approval re-checks ownership,
+  plan and permissions. Journal AI citations are filtered to entries the AI was allowed to read.
+- Embedding tables have no client RLS policy; only the API reads them.
+- Provider keys (`GEMINI_API_KEY`, `GROQ_API_KEY`) are server-only.
+
 ## Not yet in place
 
 - An external review of the Private Vault cryptography.
@@ -122,3 +133,5 @@ credentials mode is off.
 - Security headers / CSP on the web app beyond Next.js defaults.
 - Dependency and container scanning in CI.
 - A real penetration test or Supabase security advisor run against a live project.
+- Adversarial (prompt-injection) testing of Muse and Journal AI against a real model. The safeguards
+  above are tested with the development stand-in and mocked providers only.

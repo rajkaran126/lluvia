@@ -6,11 +6,13 @@ import uuid
 from collections import defaultdict
 from datetime import datetime, timezone
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
-from app.models import Journal, JournalAttachment, JournalEntry, MoodRecord, SubscriptionPlan, utcnow
+from app.models import (
+    Journal, JournalAttachment, JournalEntry, JournalEntryEmbedding, MoodRecord, SubscriptionPlan, utcnow,
+)
 from app.schemas.journal import AttachmentOut, EntryOut, EntrySummary, MoodOut
 from app.services.accounts import get_live_subscription
 from app.services.media import get_media_store, object_path
@@ -176,6 +178,7 @@ async def wipe_entry(session: AsyncSession, entry: JournalEntry) -> None:
     entry.updated_at = utcnow()
     for m in (await session.scalars(select(MoodRecord).where(MoodRecord.entry_id == entry.id))).all():
         m.entry_id = None
+    await session.execute(delete(JournalEntryEmbedding).where(JournalEntryEmbedding.entry_id == entry.id))
     await session.flush()
     if paths:
         await get_media_store().delete(paths)

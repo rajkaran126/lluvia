@@ -11,7 +11,7 @@ import { Card, MetallicButton, SecondaryButton } from "@/components/ui";
 import { AIAvailability, GreetingControls, UsageLine, type GreetingSettings } from "@/components/wishes";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/circle";
-import { invalidateWishes, keys, useAIStatus, useContact, useContacts, useProfile } from "@/lib/queries";
+import { invalidateWishes, keys, useAIStatus, useContact, useContacts, usePreferences, useProfile } from "@/lib/queries";
 import { theme } from "@/lib/theme";
 
 const CONTEXT_FIELDS: Record<string, string> = {
@@ -52,6 +52,7 @@ export default function NewGreetingScreen() {
       custom_occasion: occ.kind === "custom" ? occ.title.slice(0, 60) : s.custom_occasion }));
   }, [occasionId, contact.data]);
 
+  const prefs = usePreferences();
   const shared = useMemo(() => {
     const c = contact.data;
     if (!c?.ai_context_allowed) return [];
@@ -131,11 +132,11 @@ export default function NewGreetingScreen() {
                   <Text style={formStyles.muted}>
                     {!contact.data ? "Loading…" : !contact.data.ai_context_allowed
                       ? "Off for this person. Turn on AI context on their page in My Circle."
-                      : shared.length === 0 ? "No details are allowed for AI on their page yet."
-                      : `Sends only: ${shared.join(", ")}. Your diary is never used.`}
+                      : `Sends only ${[shared.length ? shared.join(", ") : null,
+                          prefs.data?.memory_ai_enabled === false ? null : "memories about them that AI may use"].filter(Boolean).join(", and ") || "nothing yet — no details are allowed for AI"}. Your diary is never used.`}
                   </Text>
                 </View>
-                <Switch value={settings.options.use_contact_details} disabled={shared.length === 0}
+                <Switch value={settings.options.use_contact_details} disabled={!contact.data?.ai_context_allowed}
                   accessibilityLabel="Use what I've saved about them"
                   trackColor={{ true: theme.colors.metallicCrimson, false: "#E8D6DC" }}
                   onValueChange={(v) => setSettings({ ...settings, options: { ...settings.options, use_contact_details: v } })} />
@@ -154,6 +155,7 @@ export default function NewGreetingScreen() {
           <>
             <Text style={formStyles.section} accessibilityRole="header">Pick one to edit</Text>
             <Banner text={result.notice} />
+            <Text style={formStyles.muted} accessibilityLiveRegion="polite">{usedLine(result.context_used)}</Text>
             {result.variations.map((v, i) => (
               <Card key={v.id} style={{ gap: 10 }}>
                 <Text style={styles.small}>VERSION {i + 1}</Text>
@@ -174,3 +176,13 @@ const styles = StyleSheet.create({
   label: { fontFamily: theme.fonts.medium, fontSize: 14, color: theme.colors.deepBurgundy },
   small: { fontFamily: theme.fonts.semibold, fontSize: 11, letterSpacing: 1.2, color: theme.colors.mutedRose },
 });
+
+function usedLine(u: GenerateOut["context_used"]) {
+  const parts = [
+    u.fields.length ? `${u.fields.length} saved detail${u.fields.length === 1 ? "" : "s"}` : null,
+    u.memories.length ? `memories: ${u.memories.map((m) => `“${m.title}”`).join(", ")}` : null,
+    u.previous_greetings ? "your earlier greetings to them, to avoid repeating" : null,
+    u.writing_style ? "your writing style" : null,
+  ].filter(Boolean);
+  return parts.length ? `Written using ${parts.join("; ")}. Your diary was not used.` : "Written without anything saved about them. Your diary was not used.";
+}

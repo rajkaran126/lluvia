@@ -10,8 +10,8 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
-    Base, Contact, ContactGroup, ContactGroupMember, ContactSourceLink, Journal, JournalEntry, MoodRecord, Occasion,
-    Profile, RecurrenceRule, Subscription, UserPreferences,
+    Base, Contact, ContactGroup, ContactGroupMember, ContactSourceLink, Journal, JournalEntry, Memory, MoodRecord,
+    Occasion, Profile, RecurrenceRule, Subscription, UserPreferences,
 )
 from app.services import journal_doc
 from app.services.plans import ensure_plans
@@ -64,6 +64,11 @@ async def seed_demo(session: AsyncSession, today: date | None = None) -> None:
         ("Amma (Demo)", "family", "birthday", "Amma's Birthday", 26, 58, ["+919800000003"], []),
         ("Kabir Rao (Demo)", "mentor", "birthday", "Kabir's Birthday", 75, 45, [], ["kabir.demo@lluvia.test"]),
     ]
+    # Invented demo memories, labelled "(Demo)", so Memories and Muse have something to show.
+    memories = {"Amma (Demo)": ("Taught me her filter coffee (Demo)", "She says the secret is patience and a hot "
+                                "steel tumbler.", "favourite_activity"),
+                "Kabir Rao (Demo)": ("First code review together (Demo)", "He spent an hour explaining why naming "
+                                     "matters. I still use his checklist.", "conversation")}
     for name, rel, kind, title, in_days, years, phones, emails in people:
         contact = Contact(owner_id=DEMO_USER_ID, display_name=name, first_name=name.split()[0],
                           relationship_type=rel, phones=phones, emails=emails)
@@ -75,6 +80,10 @@ async def seed_demo(session: AsyncSession, today: date | None = None) -> None:
         session.add(Occasion(owner_id=DEMO_USER_ID, contact_id=contact.id, kind=kind, title=title,
                              occasion_date=_years_back(today + timedelta(days=in_days), years),
                              recurrence_rule_id=yearly.id, timezone=DEMO_TIMEZONE))
+        if name in memories:
+            m_title, m_body, m_cat = memories[name]
+            session.add(Memory(owner_id=DEMO_USER_ID, contact_id=contact.id, title=m_title, body=m_body,
+                               category=m_cat))
 
     journal = Journal(owner_id=DEMO_USER_ID, name="My Journal", is_default=True)
     session.add(journal)

@@ -20,14 +20,15 @@ import { BlockEditor } from "@/components/journal/BlockEditor";
 import { MoodPicker, type MoodChoice } from "@/components/journal/MoodPicker";
 import { VaultUnlock } from "@/components/journal/VaultUnlock";
 import { VoiceRecorder } from "@/components/journal/VoiceRecorder";
-import { Card, MetallicButton } from "@/components/ui";
+import { Card, MetallicButton, SecondaryButton } from "@/components/ui";
+import { errorMessage } from "@/lib/circle";
 import { api } from "@/lib/api";
 import { type Block, blockKey, blocksText, blocksToDoc, docToBlocks, emptyBlock } from "@/lib/blocks";
 import { ENTRY_TYPES, LETTER_TYPES, isoDate, journalError, moodInfo, newId, parseIso, wordCount } from "@/lib/journal";
 import { JournalGate } from "@/lib/journalLock";
 import { decryptedFileUri, decryptedLocalUri, encryptForVault, stageFile } from "@/lib/journalMedia";
 import { journalSync, type LocalEntry, type LocalFields, type LocalUpload } from "@/lib/journalSync";
-import { invalidateJournal, keys, useEntry, usePreferences } from "@/lib/queries";
+import { invalidateIntelligence, invalidateJournal, keys, useEntry, usePreferences } from "@/lib/queries";
 import { theme } from "@/lib/theme";
 import { useVault } from "@/lib/vault";
 
@@ -348,17 +349,41 @@ function EntryScreen() {
     await loadLocal();
   };
 
-  const confirmDelete = () => Alert.alert("Delete this entry?",
-    "Its words, photos and voice notes are removed from your journal on every device. This can't be undone.", [
+  const doDelete = async (withMemories: boolean) => {
+    if (withMemories) {
+      try {
+        const kept = await api.memories.list({ source_entry: entryId, limit: 100 });
+        for (const m of kept.items) await api.memories.remove(m.id);
+        void invalidateIntelligence(qc);
+      } catch (e) {
+        Alert.alert("Nothing was deleted", errorMessage(e, "Those memories couldn't be deleted. Try again when you're online.") ?? "");
+        return;
+      }
+    }
+    clearTimeout(timer.current);
+    timer.current = undefined;
+    await engine.deleteEntry(entryId, Boolean(entry) || (local?.baseVersion ?? null) !== null);
+    void invalidateJournal(qc);
+    router.back();
+  };
+  const confirmDelete = async () => {
+    let derived = 0;
+    if (entry) { try { derived = (await api.memories.derivedFrom(entryId)).memories; } catch { derived = 0; } }
+    const base = "Its words, photos and voice notes are removed from your journal on every device. This can't be undone.";
+    if (derived === 0) {
+      Alert.alert("Delete this entry?", base, [
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete", style: "destructive", onPress: () => void doDelete(false) },
+      ]);
+      return;
+    }
+    const what = derived === 1 ? "1 memory" : `${derived} memories`;
+    Alert.alert("Delete this entry?", `${base}\n\nYou kept ${what} from it. Keep ${derived === 1 ? "it" : "them"} in Memories, or delete ${derived === 1 ? "it" : "them"} too?`, [
       { text: "Cancel", style: "cancel" },
-      { text: "Delete", style: "destructive", onPress: async () => {
-        clearTimeout(timer.current);
-        timer.current = undefined;
-        await engine.deleteEntry(entryId, Boolean(entry) || (local?.baseVersion ?? null) !== null);
-        void invalidateJournal(qc);
-        router.back();
-      } },
+      { text: `Delete entry, keep ${what}`, onPress: () => void doDelete(false) },
+      { text: "Delete both", style: "destructive", onPress: () => void doDelete(true) },
     ]);
+  };
 
   const seal = (at: Date) => {
     if (at.getTime() <= Date.now() + 5 * 60_000) { Alert.alert("Choose a later date", "A letter must stay sealed for a while."); return; }
@@ -546,6 +571,17 @@ function EntryScreen() {
           <MoodPicker compact onSave={addMood} />
         </Card>
 
+        {entry && !LETTER_TYPES.includes(form.entry_type) && (
+          <Card style={{ gap: 8 }}>
+            <Text style={styles.label}>Memories</Text>
+            <Text style={formStyles.muted}>Keep a line from this entry as a memory about someone. Only the part you choose is kept.</Text>
+            <SecondaryButton label="Keep a line as a memory" onPress={() => {
+              void persist().then(() => router.push({ pathname: "/memories/edit",
+                params: { entry: entryId, ...(form.is_vault ? { vault: "1" } : {}) } }));
+            }} />
+          </Card>
+        )}
+
         <Card style={{ gap: 14 }}>
           <Text style={styles.label}>Tags</Text>
           <TextInput value={tagsText ?? form.tags.join(", ")} onChangeText={setTagsText} placeholder="family, travel"
@@ -559,14 +595,14 @@ function EntryScreen() {
           {!form.is_vault && (
             <View style={{ gap: 4 }}>
               <View style={formStyles.rowBetween}>
-                <Text style={[formStyles.body, { flex: 1 }]}>Allow LLUVIA Muse to read this entry</Text>
+                <Text style={[formStyles.body, { flex: 1 }]}>AI may read this entry</Text>
                 <Switch value={form.ai_allowed} disabled={!prefs.data?.journal_ai_enabled && !form.ai_allowed}
-                  onValueChange={(v) => update({ ai_allowed: v })} accessibilityLabel="Allow LLUVIA Muse to read this entry"
+                  onValueChange={(v) => update({ ai_allowed: v })} accessibilityLabel="AI may read this entry"
                   trackColor={{ true: theme.colors.metallicCrimson }} />
               </View>
               <Text style={[formStyles.muted, { fontSize: 13 }]}>
-                Off by default. Muse isn&apos;t available yet, so nothing reads your entries today — this records your choice.
-                {!prefs.data?.journal_ai_enabled ? " Turn on AI help for your journal in the web app's Settings first." : ""}
+                Off by default. When on, Journal AI and Muse may read it. Turning it off removes it from AI search.
+                {!prefs.data?.journal_ai_enabled ? " Turn on Journal AI in the web app's Settings first." : ""}
               </Text>
             </View>
           )}

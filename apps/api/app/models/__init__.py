@@ -7,11 +7,12 @@ import uuid
 from datetime import date, datetime, time, timezone
 
 from sqlalchemy import (
-    JSON, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, SmallInteger, String, Text, Time, UniqueConstraint,
-    Uuid, func,
+    JSON, REAL, BigInteger, Boolean, Date, DateTime, ForeignKey, Integer, SmallInteger, String, Text, Time,
+    UniqueConstraint, Uuid, func,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, ENUM, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.types import TypeDecorator
 
 
 def utcnow() -> datetime:
@@ -20,6 +21,22 @@ def utcnow() -> datetime:
 
 StringList = ARRAY(String).with_variant(JSON(), "sqlite")
 IntList = ARRAY(Integer).with_variant(JSON(), "sqlite")
+FloatList = ARRAY(REAL).with_variant(JSON(), "sqlite")
+
+
+class _UuidJsonList(TypeDecorator):
+    """SQLite stand-in for uuid[]: a JSON list of strings."""
+    impl = JSON
+    cache_ok = True
+
+    def process_bind_param(self, value, dialect):
+        return None if value is None else [str(v) for v in value]
+
+    def process_result_value(self, value, dialect):
+        return None if value is None else [uuid.UUID(v) for v in value]
+
+
+UuidList = ARRAY(Uuid).with_variant(_UuidJsonList(), "sqlite")
 JsonDoc = JSON().with_variant(JSONB(), "postgresql")
 
 
@@ -62,6 +79,7 @@ class UserPreferences(Base):
     hide_journal_previews: Mapped[bool] = mapped_column(Boolean, default=True)
     reduce_motion: Mapped[bool] = mapped_column(Boolean, default=False)
     journal_ai_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    memory_ai_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     on_this_day_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     on_this_day_excluded_dates: Mapped[list[str]] = mapped_column(StringList, default=list)
     vault_auto_lock_minutes: Mapped[int] = mapped_column(Integer, default=5)
@@ -697,3 +715,124 @@ def _utc_on_load(target, *_args) -> None:
 
 _event.listen(Base, "load", _utc_on_load, propagate=True)
 _event.listen(Base, "refresh", _utc_on_load, propagate=True)
+
+
+# ---------------------------------------------------------------------------
+# Phase 5: Memories, Muse, Journal AI (migration 20261210000001_intelligence.sql)
+# ---------------------------------------------------------------------------
+MEMORY_CATEGORIES = ("shared_experience", "conversation", "favourite_activity", "achievement", "celebration",
+                     "preference", "gift", "milestone", "fact", "other")
+
+
+class Memory(Base):
+    __tablename__ = "memories"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("contacts.id", ondelete="CASCADE"))
+    category: Mapped[str] = mapped_column(Text, default="other")
+    title: Mapped[str] = mapped_column(Text)
+    body: Mapped[str] = mapped_column(Text, default="")
+    happened_on: Mapped[date | None] = mapped_column(Date)
+    origin: Mapped[str] = mapped_column(Text, default="manual")
+    ai_allowed: Mapped[bool] = mapped_column(Boolean, default=True)
+    is_pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MemorySource(Base):
+    __tablename__ = "memory_sources"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    memory_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("memories.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"))
+    source_type: Mapped[str] = mapped_column(Text)
+    source_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
+    consented_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    source_deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MemoryEmbedding(Base):
+    __tablename__ = "memory_embeddings"
+    memory_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("memories.id", ondelete="CASCADE"), primary_key=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    model: Mapped[str] = mapped_column(Text)
+    content_hash: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(FloatList)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class JournalEntryEmbedding(Base):
+    __tablename__ = "journal_entry_embeddings"
+    entry_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("journal_entries.id", ondelete="CASCADE"), primary_key=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    model: Mapped[str] = mapped_column(Text)
+    content_hash: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(FloatList)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class WritingProfile(Base):
+    __tablename__ = "writing_profiles"
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), primary_key=True)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    examples: Mapped[list] = mapped_column(JsonDoc, default=list)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AIConversation(Base):
+    __tablename__ = "ai_conversations"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(Text, default="New conversation")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AIMessage(Base):
+    __tablename__ = "ai_messages"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    conversation_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid, ForeignKey("ai_conversations.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"))
+    role: Mapped[str] = mapped_column(Text)
+    content: Mapped[str] = mapped_column(Text, default="")
+    tool_name: Mapped[str | None] = mapped_column(Text)
+    tool_payload: Mapped[dict | None] = mapped_column(JsonDoc)
+    provider: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class AIAction(Base):
+    __tablename__ = "ai_actions"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("ai_conversations.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text)
+    summary: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict] = mapped_column(JsonDoc)
+    status: Mapped[str] = mapped_column(Text, default="proposed")
+    result: Mapped[dict | None] = mapped_column(JsonDoc)
+    error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class JournalReflection(Base):
+    __tablename__ = "journal_reflections"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    period_start: Mapped[date | None] = mapped_column(Date)
+    period_end: Mapped[date | None] = mapped_column(Date)
+    entry_ids: Mapped[list[uuid.UUID]] = mapped_column(UuidList, default=list)
+    recorded: Mapped[list] = mapped_column(JsonDoc, default=list)
+    reflection: Mapped[str] = mapped_column(Text, default="")
+    provider: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

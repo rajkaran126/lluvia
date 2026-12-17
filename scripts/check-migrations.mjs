@@ -247,4 +247,47 @@ const cv = await one("select version from public.cards where id = $1", [cardId])
 await db.query("update public.cards set title = 'For Amma' where id = $1", [cardId]);
 ok((await one("select version from public.cards where id = $1", [cardId])).version === cv.version + 1, "cards are versioned for sync");
 
+// ---- Phase 5: Memories, Muse, Journal AI ------------------------------------
+ok((await one("select memory_ai_enabled from public.user_preferences where user_id = $1", [other])).memory_ai_enabled === true,
+  "memory AI switch exists (on by default; per-contact and per-memory switches still apply)");
+const memId = (await one(`insert into public.memories (owner_id, contact_id, category, title, body)
+  values ($1, $2, 'shared_experience', 'Goa trip', 'We watched the sunset') returning id`, [demo, demoContact])).id;
+await db.query(`insert into public.memory_sources (memory_id, owner_id, source_type, source_id) values ($1, $2, 'journal_entry', $3)`,
+  [memId, demo, entryId]);
+await db.query(`insert into public.memory_embeddings (memory_id, owner_id, model, content_hash, embedding)
+  values ($1, $2, 'dev-hash', 'h', '{0.1,0.2}')`, [memId, demo]);
+await db.query(`insert into public.journal_entry_embeddings (entry_id, owner_id, model, content_hash, embedding)
+  values ($1, $2, 'dev-hash', 'h', '{0.1,0.2}')`, [entryId, demo]);
+const conv = (await one(`insert into public.ai_conversations (owner_id) values ($1) returning id`, [demo])).id;
+await db.query(`insert into public.ai_messages (conversation_id, owner_id, role, content) values ($1, $2, 'user', 'hi')`, [conv, demo]);
+await db.query(`insert into public.ai_actions (owner_id, conversation_id, kind, summary, payload)
+  values ($1, $2, 'create_reminder', 'Remind me', '{}')`, [demo, conv]);
+await db.query(`insert into public.journal_reflections (owner_id, kind, title, provider) values ($1, 'summary', 'S', 'dev')`, [demo]);
+await db.query(`insert into public.writing_profiles (owner_id, examples) values ($1, '[{"text":"Hi"}]')`, [demo]);
+for (const t of ["memories", "memory_sources", "ai_conversations", "ai_messages", "ai_actions", "journal_reflections", "writing_profiles"]) {
+  ok(await as(other, async () => (await one(`select count(*)::int n from public.${t}`)).n) === 0, `RLS: other user sees none of demo's ${t}`);
+  ok(await as(demo, async () => (await one(`select count(*)::int n from public.${t}`)).n) === 1, `RLS: demo sees own ${t}`);
+}
+for (const t of ["memory_embeddings", "journal_entry_embeddings"]) {
+  ok(await as(demo, async () => (await one(`select count(*)::int n from public.${t}`)).n) === 0, `RLS: ${t} are API-only`);
+}
+ok(await as(demo, () => throws(() => db.query(`insert into public.memories (owner_id, title) values ($1, 'x')`, [demo]))),
+  "RLS: clients cannot write memories directly (API enforces limits and consent)");
+ok(await as(demo, async () => !(await db.query(`update public.ai_actions set status = 'executed'`)).affectedRows),
+  "RLS: clients cannot approve Muse actions directly");
+ok(await throws(() => db.query(`insert into public.memories (owner_id, category, title) values ($1, 'diagnosis', 'x')`, [demo])),
+  "memory categories are a fixed list");
+ok(await throws(() => db.query(`insert into public.writing_profiles (owner_id, examples) values ($1, '[1,2,3,4,5,6]')`, [other])),
+  "writing style keeps at most 5 examples");
+const mv = await one("select version from public.memories where id = $1", [memId]);
+await db.query("update public.memories set title = 'Goa sunset' where id = $1", [memId]);
+ok((await one("select version from public.memories where id = $1", [memId])).version === mv.version + 1, "memories are versioned for sync");
+await db.query("delete from public.memories where id = $1", [memId]);
+ok((await one("select count(*)::int n from public.memory_embeddings where memory_id = $1", [memId])).n === 0,
+  "deleting a memory deletes its embedding");
+const pl = await one("select limits, features from public.subscription_plans where code = 'plus'");
+const fr = await one("select limits, features from public.subscription_plans where code = 'free'");
+ok(pl.limits.memories === 2000 && pl.features.muse === true && pl.features.advanced_memory === true, "Plus: 2,000 memories, Muse, advanced memory");
+ok(fr.limits.memories === 100 && fr.features.muse === false && fr.limits.ai_assist_per_month === 0, "Free: 100 memories, no Muse");
+
 console.log(process.exitCode ? "\nDatabase checks FAILED." : "\nAll database checks passed.");

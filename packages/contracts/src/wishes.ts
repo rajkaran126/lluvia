@@ -57,13 +57,25 @@ export interface GreetingOptions {
   formality: number;
   personalisation: number;
   emoji: "none" | "some" | "lots";
-  /** Use the contact details this person allowed for AI (Circle → AI context). Never the diary. */
+  /** Use what's saved about this person and allowed for AI: profile fields (Circle → AI context) and memories
+   * with AI allowed (unless memory AI is off in Settings). Never the diary. */
   use_contact_details: boolean;
+  /** Match the sender's writing-style examples (Plus; only when their style profile is on). */
+  use_writing_style?: boolean;
 }
 
 export const DEFAULT_GREETING_OPTIONS: GreetingOptions = {
   emotional_intensity: 3, humour: 2, formality: 2, personalisation: 3, emoji: "some", use_contact_details: false,
+  use_writing_style: true,
 };
+
+/** What an AI request was given about the person (source attribution). */
+export interface ContextUsed {
+  fields: string[];
+  memories: { id: UUID; title: string }[];
+  previous_greetings: number;
+  writing_style: boolean;
+}
 
 export interface GreetingBase {
   contact_id?: UUID | null;
@@ -146,6 +158,7 @@ export interface GenerateOut {
   /** Set when the text is development sample text rather than AI output. */
   notice: string | null;
   usage: AIUsage;
+  context_used: ContextUsed;
 }
 
 export interface TransformOut {

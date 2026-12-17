@@ -23,6 +23,8 @@ const ITEMS: Item[] = [
   { icon: "sparkles-outline", label: "AI greeting", href: () => "/wishes/new" },
   { icon: "image-outline", label: "Greeting card", href: () => "/cards/new" },
   { icon: "alarm-outline", label: "Reminder", href: () => "/flow/new" },
+  { icon: "heart-outline", label: "Memory", href: () => "/memories/edit" },
+  { icon: "chatbubble-ellipses-outline", label: "Ask Muse", href: () => "/muse" },
   { icon: "globe-outline", label: "Surprise website", phase: 6 },
   { icon: "musical-notes-outline", label: "Voice greeting", phase: 6 },
   { icon: "gift-outline", label: "Digital gift", phase: 6 },

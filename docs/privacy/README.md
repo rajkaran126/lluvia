@@ -3,7 +3,7 @@
 The user-facing policy is `apps/web/app/privacy/page.tsx`, a **draft** not yet reviewed by
 counsel. This page records the engineering commitments the code must keep.
 
-## What is stored (Phases 1–4)
+## What is stored (Phases 1–5)
 
 | Data | Where | Notes |
 | --- | --- | --- |
@@ -59,8 +59,7 @@ Everything above is removed on sign-out, and the phone's Journal privacy screen 
 - **Preview before saving.** Duplicates are shown, details are added to existing people only where
   missing, and nothing is written until the person confirms.
 - Deleted contacts disappear immediately and are permanently erased by the worker within 30 days.
-- Muse permissions per person default to **nothing allowed**. Muse doesn't exist yet; the choices
-  are stored now so they apply from day one.
+- AI permissions per person default to **nothing allowed** (`ai_context_allowed` off, no fields).
 
 ## Commitments the code must keep
 
@@ -68,8 +67,11 @@ Everything above is removed on sign-out, and the phone's Journal privacy screen 
    encryption at rest by the provider. This is **not** end-to-end encryption, and no copy may
    say it is. Only the Private Vault is client-side encrypted, and the UI lists what its server can
    still see (date, type, flags, sealing time, file sizes). Never claim an audit that hasn't happened.
-2. **Journal AI is opt-in.** Default off. It only processes entries the user selects. Vault content
-   is never processed server-side.
+2. **Journal AI is opt-in.** Default off. It only processes entries the user marked "AI may read
+   this entry". Vault content is never read, indexed or stored by the server. The person can choose
+   to send decrypted Vault text for a single Journal AI request after a warning; it is used for that
+   request and discarded. Keeping a Vault excerpt as a memory stores that excerpt outside the Vault,
+   and the UI says so before saving.
 3. **Privacy is never paywalled.** Privacy settings, security, export and deletion are available on
    every plan.
 4. **No advertising, no data sales, no training on diaries.**
@@ -113,5 +115,24 @@ Everything above is removed on sign-out, and the phone's Journal privacy screen 
 - **Letters:** unsent letters are never sent. Future letters are held closed by the server until
   their date; this is access control, not a cryptographic time-lock, and the UI says so before sealing.
 - **On This Day** can be turned off, and individual entries and dates can be excluded.
-- **Journal AI** (Muse, not built) needs the global setting *and* a per-entry opt-in, both off by
-  default. Vault entries are never processed server-side.
+- **Journal AI** needs the global setting *and* a per-entry opt-in, both off by default. Turning the
+  global setting off deletes every diary search index for the account; turning an entry's opt-in off
+  deletes that entry's index. Sealed letters are never read by AI.
+
+## Intelligence rules (Phase 5)
+
+- **Memories are only what the person adds or approves.** Nothing is extracted from the diary
+  automatically: the person chooses the exact excerpt to keep, and that choice is recorded.
+- **Two switches for memories in AI:** the account-wide "Let AI use my memories" and each memory's
+  "AI may use this". Memories about a person are also covered by that person's AI permission.
+- **Greetings never read the diary.** The composer shows exactly what was used (`context_used`).
+- **Muse proposes, the person decides.** Muse can look things up, but anything that changes data
+  waits for approval, and it never sends messages to anyone.
+- **Generated is not recorded.** Journal AI shows what the diary says (with links to entries)
+  separately from what the AI wrote.
+- **Search indexes are derived data.** They are never exported (they're rebuilt), never readable by
+  the client, and are deleted with the memory or entry, or when permission is withdrawn.
+- **Export:** the account export includes `intelligence.json` (memories with sources, writing style,
+  Muse conversations and proposals, saved reflections).
+- **Development stand-ins are labelled.** Without a provider, search by meaning says it matches shared
+  words, and the assistant says "Development assistant (not AI)".

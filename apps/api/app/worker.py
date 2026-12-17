@@ -149,6 +149,27 @@ async def purge_orphan_card_images(session: AsyncSession, now: datetime) -> int:
     return len(orphans)
 
 
+async def index_for_search(session: AsyncSession, now: datetime) -> int:
+    """Backfill search vectors for memories and authorised diary entries (no-op without an embedder)."""
+    from app.services import journal_ai, memories
+    n = await memories.backfill(session) + await journal_ai.index_entries(session)
+    await session.commit()
+    return n
+
+
+async def expire_muse_proposals(session: AsyncSession, now: datetime) -> int:
+    """Muse suggestions nobody approved within a week lapse."""
+    from sqlalchemy import update
+
+    from app.models import AIAction
+    from app.services.muse import PROPOSAL_TTL
+    res = await session.execute(update(AIAction).where(AIAction.status == "proposed",
+                                                       AIAction.created_at < now - PROPOSAL_TTL)
+                                .values(status="expired", decided_at=now))
+    await session.commit()
+    return res.rowcount or 0
+
+
 JOBS: tuple[Job, ...] = (
     Job("flow_dispatch", interval_seconds=30, run=flow_dispatch),
     Job("reconcile_occasion_reminders", interval_seconds=10 * 60, run=reconcile_occasion_reminders),
@@ -157,6 +178,8 @@ JOBS: tuple[Job, ...] = (
     Job("expire_cancelled_subscriptions", interval_seconds=15 * 60, run=expire_cancelled_subscriptions),
     Job("purge_deleted_circle_records", interval_seconds=6 * 60 * 60, run=purge_deleted_circle_records),
     Job("purge_deleted_journal_records", interval_seconds=6 * 60 * 60, run=purge_deleted_journal_records),
+    Job("index_for_search", interval_seconds=5 * 60, run=index_for_search),
+    Job("expire_muse_proposals", interval_seconds=60 * 60, run=expire_muse_proposals),
 )
 
 

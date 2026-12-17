@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     groq_api_key: str = ""
     groq_model: str = "llama-3.3-70b-versatile"
     ai_timeout_seconds: float = 25.0
+    # Semantic search: "auto" uses Gemini embeddings when GEMINI_API_KEY is set, otherwise (development
+    # only) a labelled word-hashing stand-in. "none" turns semantic search off.
+    embedding_provider: str = "auto"
+    gemini_embedding_model: str = "gemini-embedding-001"
 
     # Email (Resend). Without a key, development writes messages to DEV_OUTBOX_DIR and marks them simulated.
     resend_api_key: str = ""

@@ -240,6 +240,7 @@ ${p.tags.join(" ")}`.toLowerCase().includes(needle)) continue;
       <div className="flex items-center justify-between gap-2">
         <h1 className="font-display text-3xl text-deep-burgundy">My Journal</h1>
         <div className="flex gap-1">
+          <Link href="/app/journal/reflect" className="btn-ghost !px-3 !py-2 text-sm xl:hidden">Reflect</Link>
           <button type="button" className="btn-primary !px-4 !py-2 text-sm" onClick={() => create()} title="New entry (Alt+N)">
             <Icons.plus className="h-4 w-4" />New
           </button>
@@ -379,6 +380,7 @@ ${p.tags.join(" ")}`.toLowerCase().includes(needle)) continue;
         <OnThisDayCard onOpen={open} />
         <nav aria-label="Journal tools" className="card space-y-1 p-3 text-sm">
           <Link href="/app/journal/moods" className="block rounded-md px-3 py-2 text-deep-burgundy hover:bg-soft-blush/60">Moods</Link>
+          <Link href="/app/journal/reflect" className="block rounded-md px-3 py-2 text-deep-burgundy hover:bg-soft-blush/60">Reflect &amp; search by meaning</Link>
           <Link href="/app/journal/vault" className="flex items-center gap-2 rounded-md px-3 py-2 text-deep-burgundy hover:bg-soft-blush/60">
             <Icons.lock className="h-4 w-4" />Private Vault {vault.unlocked ? "· unlocked" : ""}
           </Link>

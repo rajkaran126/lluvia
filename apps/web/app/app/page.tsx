@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { DashboardSummary, OccasionSummary, UsageMeter } from "@lluvia/contracts";
 import { Icons, type IconName } from "@/components/icons";
 import { GiftIllustration } from "@/components/illustrations/GiftIllustration";
-import { useDashboard, useProfile } from "@/lib/queries";
+import { useDashboard, useProfile, useSuggestions } from "@/lib/queries";
 
 function greetingFor(timezone: string | undefined): string {
   const hour = Number(
@@ -108,6 +108,8 @@ function Skeleton() {
 }
 
 function Dashboard({ data, timezone }: { data: DashboardSummary; timezone?: string }) {
+  const suggestions = useSuggestions();
+  const ready = new Set((suggestions.data ?? []).filter((s) => s.has_greeting).map((s) => s.occasion_id));
   const firstName = data.display_name.split(" ")[0];
   return (
     <div className="mx-auto max-w-7xl space-y-8">
@@ -157,7 +159,10 @@ function Dashboard({ data, timezone }: { data: DashboardSummary; timezone?: stri
                   </span>
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-medium text-deep-burgundy">{o.title}</p>
-                    <p className="text-sm text-muted-rose">{formatDate(o.next_date)}</p>
+                    <p className="text-sm text-muted-rose">
+                      {formatDate(o.next_date)}
+                      {ready.has(o.id) && <span className="ml-2 inline-flex items-center gap-1 text-[#1B6B3A]"><Icons.check className="h-3.5 w-3.5" aria-hidden />Greeting written</span>}
+                    </p>
                   </div>
                   <span className={`rounded-full px-3 py-1 text-sm ${o.days_until <= 3 ? "bg-metallic-crimson/10 font-medium text-metallic-crimson" : "text-muted-rose"}`}>
                     {whenLabel(o.days_until)}

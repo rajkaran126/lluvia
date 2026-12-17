@@ -79,6 +79,28 @@ import type {
   TransformOut,
   TransformRequest,
   Unsubscribe,
+  IntelligenceStatus,
+  JournalAssist,
+  JournalAssistRequest,
+  JournalSearch,
+  Memory,
+  MemoryCreate,
+  MemoryListQuery,
+  MemoryPage,
+  MemoryProposal,
+  MemoryProposalRequest,
+  MemorySearch,
+  MemoryUpdate,
+  MuseAction,
+  MuseConversation,
+  MuseConversationDetail,
+  MuseTurn,
+  Reflection,
+  ReflectionCreate,
+  Starters,
+  Suggestion,
+  WritingStyle,
+  StyleExample,
 } from "@lluvia/contracts";
 
 export class ApiError extends Error {
@@ -262,7 +284,9 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
       /** Safe to retry with the same body.id: returns the stored entry instead of a duplicate. */
       create: (body: EntryCreate) => request<Entry>("POST", "/journal/entries", body),
       update: (entryId: string, patch: EntryUpdate) => request<Entry>("PATCH", `/journal/entries/${id(entryId)}`, patch),
-      remove: (entryId: string) => request<void>("DELETE", `/journal/entries/${id(entryId)}`),
+      /** Memories saved from this entry are kept (marked "source deleted") unless `derivedMemories` is "delete". */
+      remove: (entryId: string, derivedMemories: "keep" | "delete" = "keep") =>
+        request<void>("DELETE", `/journal/entries/${id(entryId)}${queryString({ derived_memories: derivedMemories })}`),
       calendar: (start: string, end: string) =>
         request<JournalCalendar>("GET", `/journal/calendar${queryString({ start, end })}`),
       tags: () => request<TagCount[]>("GET", "/journal/tags"),
@@ -354,6 +378,54 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
       setPushToken: (deviceId: string, token: string) =>
         request<void>("PUT", `/devices/${id(deviceId)}/push-token`, { provider: "expo", token }),
       removePushToken: (deviceId: string) => request<void>("DELETE", `/devices/${id(deviceId)}/push-token`),
+    },
+    memories: {
+      list: (query: MemoryListQuery = {}) => request<MemoryPage>("GET", `/memories${queryString(query as Query)}`),
+      /** By meaning on Plus when an embedding service is available; otherwise by words (`mode` says which). */
+      search: (q: string, contactId?: string) =>
+        request<MemorySearch>("GET", `/memories/search${queryString({ q, contact_id: contactId })}`),
+      get: (memoryId: string) => request<Memory>("GET", `/memories/${id(memoryId)}`),
+      /** 409 `possible_duplicate` (details.existing) unless `allow_duplicate`. */
+      create: (body: MemoryCreate) => request<Memory>("POST", "/memories", body),
+      update: (memoryId: string, patch: MemoryUpdate) => request<Memory>("PATCH", `/memories/${id(memoryId)}`, patch),
+      remove: (memoryId: string) => request<void>("DELETE", `/memories/${id(memoryId)}`),
+      setAIAccess: (ids: string[], aiAllowed: boolean) =>
+        request<{ updated: number }>("POST", "/memories/ai-access", { ids, ai_allowed: aiAllowed }),
+      /** Suggests a memory from a diary excerpt. Nothing is saved until `create` with a consented source. */
+      propose: (body: MemoryProposalRequest) => request<MemoryProposal>("POST", "/memories/proposals", body),
+      derivedFrom: (entryId: string) =>
+        request<{ entry_id: string; memories: number }>("GET", `/memories/derived/${id(entryId)}`),
+    },
+    intelligence: {
+      status: () => request<IntelligenceStatus>("GET", "/intelligence/status"),
+      suggestions: (days?: number) => request<Suggestion[]>("GET", `/intelligence/suggestions${queryString({ days })}`),
+      /** Plus. Uses the AI assistance allowance. */
+      starters: (contactId: string) => request<Starters>("POST", `/intelligence/contacts/${id(contactId)}/starters`),
+      writingStyle: () => request<WritingStyle>("GET", "/me/writing-style"),
+      setWritingStyle: (enabled: boolean, examples: StyleExample[]) =>
+        request<WritingStyle>("PUT", "/me/writing-style", { enabled, examples }),
+    },
+    journalAI: {
+      /** Plus + Journal AI on. Reads only entries marked "AI may read this entry". */
+      assist: (body: JournalAssistRequest) => request<JournalAssist>("POST", "/journal/ai/assist", body),
+      search: (q: string) => request<JournalSearch>("GET", `/journal/ai/search${queryString({ q })}`),
+      reflections: () => request<Reflection[]>("GET", "/journal/ai/reflections"),
+      saveReflection: (body: ReflectionCreate) => request<Reflection>("POST", "/journal/ai/reflections", body),
+      removeReflection: (reflectionId: string) =>
+        request<void>("DELETE", `/journal/ai/reflections/${id(reflectionId)}`),
+    },
+    muse: {
+      conversations: () => request<MuseConversation[]>("GET", "/muse/conversations"),
+      start: () => request<MuseConversation>("POST", "/muse/conversations"),
+      conversation: (conversationId: string) =>
+        request<MuseConversationDetail>("GET", `/muse/conversations/${id(conversationId)}`),
+      remove: (conversationId: string) => request<void>("DELETE", `/muse/conversations/${id(conversationId)}`),
+      send: (conversationId: string, text: string) =>
+        request<MuseTurn>("POST", `/muse/conversations/${id(conversationId)}/messages`, { text }),
+      actions: (status: MuseAction["status"] | "all" = "proposed") =>
+        request<MuseAction[]>("GET", `/muse/actions${queryString({ status })}`),
+      approve: (actionId: string) => request<MuseAction>("POST", `/muse/actions/${id(actionId)}/approve`),
+      reject: (actionId: string) => request<MuseAction>("POST", `/muse/actions/${id(actionId)}/reject`),
     },
     /** Signed-link pages for people who aren't LLUVIA users (no sign-in). */
     public: {

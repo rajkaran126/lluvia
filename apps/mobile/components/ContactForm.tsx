@@ -151,7 +151,7 @@ export function MobileContactForm({ initial, withDates, submitLabel, submitting,
         <Card style={{ gap: 10 }}>
           <Field label="Private notes" value={d.notes} onChangeText={(t) => set("notes", t)} multiline maxLength={5000}
             style={{ minHeight: 90 }} />
-          <Text style={formStyles.muted}>Groups, interests, gift ideas and LLUVIA Muse permissions can be edited in the web app for now.</Text>
+          <Text style={formStyles.muted}>Groups, interests, gift ideas and AI permissions can be edited in the web app for now.</Text>
         </Card>
         <MetallicButton label={submitLabel} busy={submitting} style={{ alignSelf: "stretch" }} onPress={() => {
           const { payload, errors: errs } = buildMobilePayload(d, withDates);

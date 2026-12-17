@@ -10,6 +10,7 @@ import { FormError } from "@/components/auth/AuthShell";
 import { ConfirmDialog } from "@/components/circle/ConfirmDialog";
 import { ContactForm, buildPayload, draftFromContact } from "@/components/circle/ContactForm";
 import { OccasionEditor } from "@/components/circle/OccasionEditor";
+import { ContactMemories } from "@/components/memories/ContactMemories";
 import { Icons } from "@/components/icons";
 import { api } from "@/lib/api";
 import {
@@ -215,6 +216,7 @@ function ContactProfile() {
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-6">
           <Occasions contact={c} />
+          <ContactMemories contact={c} />
           <Card title="What they love">
             {prefs.length === 0 ? (
               <p className="text-sm text-muted-rose">Nothing noted yet. Add interests, favourite foods or gift ideas from <button type="button" className="text-metallic-crimson underline" onClick={startEditing}>Edit</button>.</p>
@@ -246,13 +248,15 @@ function ContactProfile() {
             )}
             <p className="mt-4 text-xs text-muted-rose">Saving someone here never contacts them.</p>
           </Card>
-          <Card title="LLUVIA Muse">
+          <Card title="AI permissions">
             <p className="text-sm text-charcoal/80">
-              {!c.ai_context_allowed || c.preferences.ai_allowed_fields.length === 0
-                ? "Muse may not use anything about this person."
-                : `Muse may use: ${AI_FIELDS.filter((a) => c.preferences.ai_allowed_fields.includes(a.key)).map((a) => a.label.toLowerCase()).join(", ")}.`}
+              {!c.ai_context_allowed
+                ? "AI greetings and Muse may not use anything you've saved about this person."
+                : c.preferences.ai_allowed_fields.length === 0
+                  ? "AI may use their memories that have AI allowed, but none of their profile details."
+                  : `AI may use: ${AI_FIELDS.filter((a) => c.preferences.ai_allowed_fields.includes(a.key)).map((a) => a.label.toLowerCase()).join(", ")}, and their memories that have AI allowed.`}
             </p>
-            <p className="mt-2 text-xs text-muted-rose">Muse isn&apos;t available yet; these permissions will apply when it is.</p>
+            <p className="mt-2 text-xs text-muted-rose">Change this from Edit. Your diary is never used here.</p>
           </Card>
           <Card title="Where this came from">
             <ul className="flex flex-wrap gap-1.5">{c.sources.map((s) => <li key={s} className="chip-muted">{SOURCE_LABELS[s]}</li>)}</ul>

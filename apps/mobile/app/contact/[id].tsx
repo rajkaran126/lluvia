@@ -7,12 +7,13 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { ApiError, isVersionConflict } from "@lluvia/api-client";
 import type { ContactDetail, ContactUpdate, Occasion, OccasionKind } from "@lluvia/contracts";
 import { Avatar, Banner, Chip, DateFields, Field, ScreenHeader, formStyles } from "@/components/form";
+import { MemoryRow } from "@/components/memories";
 import { Card, MetallicButton, SecondaryButton } from "@/components/ui";
 import { api } from "@/lib/api";
 import {
   KIND_LABELS, SOURCE_LABELS, emptyDate, errorMessage, occasionLine, partialFromDraft, relationshipLabel, whenLabel,
 } from "@/lib/circle";
-import { invalidateCircle, keys, useContact } from "@/lib/queries";
+import { invalidateCircle, invalidateIntelligence, keys, useContact, useMemories } from "@/lib/queries";
 import { theme } from "@/lib/theme";
 
 function AddOccasion({ contactId, onDone }: { contactId: string; onDone: () => void }) {
@@ -149,6 +150,8 @@ export default function ContactScreen() {
           ))}
         </Card>
 
+        <ContactMemoriesCard contactId={c.id} aiAllowed={c.ai_context_allowed} />
+
         <Card style={{ gap: 8 }}>
           <Text style={formStyles.section}>Contact details</Text>
           {c.phones.length === 0 && c.emails.length === 0 && <Text style={formStyles.muted}>No phone or email saved.</Text>}
@@ -178,5 +181,31 @@ export default function ContactScreen() {
         </View>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function ContactMemoriesCard({ contactId, aiAllowed }: { contactId: string; aiAllowed: boolean }) {
+  const router = useRouter();
+  const qc = useQueryClient();
+  const memories = useMemories({ contact_id: contactId, limit: 20 });
+  const items = memories.data?.items ?? [];
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={formStyles.rowBetween}>
+        <Text style={formStyles.section}>Memories</Text>
+        <Pressable onPress={() => router.push({ pathname: "/memories/edit", params: { contact: contactId } })}
+          accessibilityRole="button" accessibilityLabel="Add a memory about this person" hitSlop={10}>
+          <Text style={formStyles.link}>Add</Text>
+        </Pressable>
+      </View>
+      {items.length === 0 && <Text style={formStyles.muted}>Nothing yet. Keep moments you&apos;ve shared, or things they love.</Text>}
+      {items.slice(0, 3).map((m) => <MemoryRow key={m.id} m={m} onChanged={() => void invalidateIntelligence(qc)} />)}
+      {items.length > 3 && (
+        <Pressable onPress={() => router.push({ pathname: "/memories", params: { contact: contactId } })} accessibilityRole="link">
+          <Text style={formStyles.link}>All {items.length} memories</Text>
+        </Pressable>
+      )}
+      {!aiAllowed && <Text style={formStyles.muted}>AI may not use anything you&apos;ve saved about this person.</Text>}
+    </View>
   );
 }

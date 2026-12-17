@@ -16,18 +16,21 @@ import { ApiError } from "@lluvia/api-client";
 import { encryptFile } from "@lluvia/vault-crypto";
 import { ConfirmDialog } from "@/components/circle/ConfirmDialog";
 import { Icons } from "@/components/icons";
+import { EntryAI } from "@/components/journal/EntryAI";
 import { MoodPicker, type MoodChoice } from "@/components/journal/MoodPicker";
 import { AttachmentCard, RichEditor, insertAttachment, type AttachmentView } from "@/components/journal/RichEditor";
 import { VaultUnlock } from "@/components/journal/VaultUnlock";
 import { VoiceRecorder } from "@/components/journal/VoiceRecorder";
 import { api } from "@/lib/api";
-import { parseTags } from "@/lib/circle";
+import { errorMessage, parseTags } from "@/lib/circle";
 import {
   ENTRY_TYPES, LETTER_TYPES, docText, emptyDoc, journalError, moodInfo, newId, randomBytes, readingMinutes, wordCount,
 } from "@/lib/journal";
 import { blobBytes, decryptedObjectUrl, preparePhoto } from "@/lib/journalMedia";
 import { journalSync, type LocalFields, type LocalUpload } from "@/lib/journalSync";
-import { invalidateJournal, queryKeys, useCategories, useEntry, useNotebooks, usePreferences } from "@/lib/queries";
+import {
+  invalidateIntelligence, invalidateJournal, queryKeys, useCategories, useEntry, useNotebooks, usePreferences,
+} from "@/lib/queries";
 import { useVault } from "@/lib/vault";
 
 interface Form {
@@ -95,6 +98,10 @@ export function EntryEditor({ entryId, isNew, defaults, onDeleted, onOpen, onBac
   const [fullscreen, setFullscreen] = useState(false);
   const [recording, setRecording] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [derived, setDerived] = useState(0);
+  const [deleteDerived, setDeleteDerived] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [confirmSeal, setConfirmSeal] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
   // The opening time is only applied when the person presses "Seal letter", never by autosave.
@@ -440,7 +447,10 @@ export function EntryEditor({ entryId, isNew, defaults, onDeleted, onOpen, onBac
               onClick={() => update({ is_pinned: !form.is_pinned })}>{form.is_pinned ? "Pinned" : "Pin"}</button>
             <button type="button" className="btn-ghost !px-2.5 text-xs" onClick={() => setFullscreen((v) => !v)}
               title="Full screen (Ctrl+Shift+F)" aria-pressed={fullscreen}>{fullscreen ? "Exit full screen" : "Full screen"}</button>
-            <button type="button" className="btn-ghost !px-2.5" aria-label="Delete entry" onClick={() => setConfirmDelete(true)}>
+            <button type="button" className="btn-ghost !px-2.5" aria-label="Delete entry" onClick={() => {
+              setDerived(0); setDeleteDerived(false); setDeleteError(null); setConfirmDelete(true);
+              if (entry) api.memories.derivedFrom(entryId).then((d) => setDerived(d.memories)).catch(() => setDerived(0));
+            }}>
               <Icons.trash className="h-4 w-4" />
             </button>
           </div>
@@ -548,6 +558,19 @@ export function EntryEditor({ entryId, isNew, defaults, onDeleted, onOpen, onBac
           <MoodPicker onSave={(c) => void addMood(c)} idPrefix={`mood-${entryId.slice(0, 6)}`} />
         </section>
 
+        {!isLetter && (
+          <EntryAI entryId={entryId} isVault={form.is_vault} aiAllowed={form.ai_allowed} onServer={Boolean(entry)}
+            entryDate={form.entry_date}
+            getText={() => docText(formRef.current?.body)}
+            getSelection={() => {
+              const ed = editorRef.current;
+              if (!ed) return "";
+              const { from, to } = ed.state.selection;
+              return from === to ? "" : ed.state.doc.textBetween(from, to, "\n").trim();
+            }}
+            flush={async () => { await persist(); await engine.flush(); }} />
+        )}
+
         <details className="mt-6 rounded-xl border border-muted-rose/15 bg-white/70 p-5">
           <summary className="cursor-pointer font-medium text-deep-burgundy">Tags, category and privacy</summary>
           <div className="mt-4 space-y-4">
@@ -572,10 +595,11 @@ export function EntryEditor({ entryId, isNew, defaults, onDeleted, onOpen, onBac
                   disabled={!prefs.data?.journal_ai_enabled && !form.ai_allowed}
                   onChange={(e) => update({ ai_allowed: e.target.checked })} />
                 <span>
-                  Allow LLUVIA Muse to read this entry
+                  AI may read this entry
                   <span className="block text-xs text-muted-rose">
-                    Off by default. Muse isn&apos;t available yet, so nothing reads your entries today — this records your choice.
-                    {!prefs.data?.journal_ai_enabled && " Turn on AI help for your journal in Settings first."}
+                    Off by default. When on, Journal AI (summaries, reflections, search by meaning) and Muse may read
+                    it. Turning it off removes it from AI search.
+                    {!prefs.data?.journal_ai_enabled && " Turn on Journal AI in Settings first."}
                   </span>
                 </span>
               </label>
@@ -597,10 +621,33 @@ export function EntryEditor({ entryId, isNew, defaults, onDeleted, onOpen, onBac
 
       <VoiceRecorder open={recording} onClose={() => setRecording(false)}
         onAdd={(blob, ms, type) => void addFile("audio", blob, type, { durationMs: ms })} />
-      <ConfirmDialog open={confirmDelete} title="Delete this entry?" danger confirmLabel="Delete"
-        body="Its words, photos and voice notes are removed from your journal on every device. This can't be undone."
+      <ConfirmDialog open={confirmDelete} title="Delete this entry?" danger confirmLabel="Delete" busy={deleting}
+        body={<>
+          Its words, photos and voice notes are removed from your journal on every device. This can&apos;t be undone.
+          {derived > 0 && (
+            <label className="mt-3 flex items-start gap-2">
+              <input type="checkbox" className="mt-1 accent-[#C9184A]" checked={deleteDerived} onChange={(e) => setDeleteDerived(e.target.checked)} />
+              <span>Also delete the {derived === 1 ? "memory" : `${derived} memories`} you kept from it
+                <span className="block text-muted-rose">Otherwise {derived === 1 ? "it stays" : "they stay"} in Memories, noted as coming from a deleted entry.</span></span>
+            </label>
+          )}
+          {deleteError && <span role="alert" className="mt-2 block text-[#A30E19]">{deleteError}</span>}
+        </>}
         onCancel={() => setConfirmDelete(false)}
         onConfirm={async () => {
+          if (deleteDerived && derived > 0) {
+            setDeleting(true);
+            try {
+              const kept = await api.memories.list({ source_entry: entryId, limit: 100 });
+              for (const m of kept.items) await api.memories.remove(m.id);
+              void invalidateIntelligence(qc);
+            } catch (e) {
+              setDeleteError(errorMessage(e, "Those memories couldn't be deleted, so nothing was deleted. Try again when you're online."));
+              setDeleting(false);
+              return;
+            }
+            setDeleting(false);
+          }
           clearTimeout(timer.current);
           setConfirmDelete(false);
           await engine.deleteEntry(entryId, Boolean(entry) || (local?.baseVersion ?? null) !== null);

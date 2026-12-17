@@ -109,6 +109,9 @@ def compose(ctx: dict, variant: int) -> str:
         sentences.append("(Age is just a number. A big one, but still.)" if occasion == "birthday"
                          else "(I'd say more, but I'm saving it for the celebration.)")
 
+    titles = ctx.get("memory_titles") or []
+    if titles and occasion not in _SOMBRE:
+        sentences.append(f"I still think about {_pick(titles, seed, variant).rstrip('.')}.")
     close = _pick(_CLOSE.get(tone, _CLOSE["heartfelt"]), seed, variant)
     if occasion in _SOMBRE and tone == "humorous":
         close = "Thinking of you"
@@ -142,6 +145,9 @@ class DevGenerator:
             return {"greetings": [compose(ctx, i) for i in range(count)]}
         if req.task == "grammar":
             return {"text": _grammar(ctx.get("text", ""))}
+        if req.task in ("muse", "journal", "memory_proposal", "starters"):
+            from app.services import dev_intelligence
+            return getattr(dev_intelligence, req.task)(ctx)
         raise ProviderError(
             "dev_unsupported",
             "Translating and changing tone need a real AI provider (Gemini or Groq). The development "

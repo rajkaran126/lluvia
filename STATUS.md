@@ -1,6 +1,6 @@
 # LLUVIA — implementation status
 
-Last updated: 2026-12-08 · Build phase: **4 (Wishes, card studio, Flow scheduling, notifications)**
+Last updated: 2026-12-17 · Build phase: **5 (LLUVIA intelligence: Memories, Muse, Journal AI, search by meaning)**
 
 Legend:
 - ✅ **Done**: built and verified as described in the notes column.
@@ -148,11 +148,27 @@ device or an app store yet. See [Known limitations](#known-limitations).
 | Web | Web push (VAPID) | ⬜ | Not built; the web uses the in-app notification centre |
 | Mobile | Wishes list, composer, greeting editor (AI tools, versions, sharing), card editor, Flow, new reminder / schedule, notifications | 🟡 | Typecheck, Android and iOS Metro bundles and `expo-doctor` (20/20) pass. **Nothing has been run on a device or emulator** |
 
+## Phase 5 — LLUVIA intelligence
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Data | Migration `20261210000001_intelligence.sql` | ✅ | `memories`, `memory_sources`, `memory_embeddings`, `journal_entry_embeddings`, `writing_profiles`, `ai_conversations`, `ai_messages`, `ai_actions`, `journal_reflections`, `user_preferences.memory_ai_enabled`, plan limits. `pnpm db:check` passes (incl. cross-user isolation, embeddings unreadable by clients, ≤ 5 style examples, cascade deletes) |
+| API | Tests | ✅ | 149 API tests in total, 32 of them for intelligence |
+| Memories | Persistent relationship memory: add, edit, pin, categories, per-person, per-memory "AI may use this", account-wide switch, bulk revoke, duplicate check | ✅ | Free 100, Plus 2,000. Verified in the browser |
+| Memories | Journal-to-Memories | ✅ | The person picks an excerpt from an entry (checked against the entry's text); optional AI tidy-up (Plus + Journal AI). Source and consent recorded. Deleting the entry asks whether to keep or delete memories kept from it |
+| Search | Search by meaning (memories, diary) | 🔌 | Gemini embeddings (`gemini-embedding-001`) — **never called with a real key**. Development uses a word-hashing stand-in that the UI labels "matches shared words, not meaning". Vectors are stored as arrays and compared in the API; **pgvector is not used**. Free plan and no-provider fall back to keyword search |
+| Engine | Relationship Intelligence Engine | 🔌 | Greeting context in permission layers (per-person switch → allowed fields; memory switch → allowed memories, most relevant first), avoids repeating recent greetings, reports `context_used` on screen. Occasion suggestions ("greeting written" on the overview) and conversation starters (Plus) are provider-backed; starters use the development assistant without a key |
+| Style | Writing-style adaptation | 🔌 | Up to 5 examples (Plus) passed as style samples. Effect on output is untested without a real model — the development generator ignores style |
+| Journal AI | Summaries, reflections, gratitude, achievements, themes for an entry or a period; save, list and delete reflections | 🔌 | Plus + Settings switch + per-entry permission; Vault entries and sealed letters excluded; one-off Vault text only after a confirmation, never stored. Recorded points (with entry links) are shown apart from the generated reflection. **Without a provider, a rule-based "Development assistant (not AI)" answers** — it quotes and counts, it doesn't understand |
+| Muse | Chat with tools, proposals that need approval, 7-day expiry, conversation history | 🔌 | Plus, `ai_assist` allowance (Plus 300/month, refunded on failure). Read tools run directly; changes (reminders, cancelling a scheduled item, saving a memory, a diary entry) wait for approval and are re-validated. Never sends messages. **Without a provider, Muse is a rule-based stand-in that recognises a few phrasings and says so on screen.** Tool use with a real model is untested |
+| Privacy | Permissions, revocation, export | ✅ | Revoking AI access deletes search indexes; the account export adds `intelligence.json` (no vectors). Tested |
+| Web | Memories, Muse, Reflect (period reflections, saved reflections, diary search), entry AI panel, "keep as a memory", contact memories and starters, Settings → AI & memories, composer "what was used" | 🟡 | Typecheck and production build pass. Checked in the browser in demo mode: Memories, Reflect and Muse plan gates, the Journal → Reflect links, and (with the demo temporarily on Plus) a Muse turn that proposed a reminder awaiting approval, labelled as the development stand-in. **Approving from the browser, the entry AI panel and settings were not clicked through this time**; they are covered by API tests |
+| Mobile | Memories (list, search, add/edit, keep from an entry), Muse chat with approvals, contact memories, profile switch, composer "what was used" | 🟡 | Typecheck and Android/iOS Metro bundles pass; **not run on a device**. `expo-doctor` now flags 8 Expo packages as behind newer SDK 58 patch/minor releases (dependencies unchanged in this phase; not upgraded). Journal AI tasks, Reflect and writing style are web-only for now (the app says where to find them) |
+
 ## Later phases (not started)
 
 | Phase | Scope |
 | --- | --- |
-| 5 | Muse, Memories |
 | 6 | Moments (surprise pages), gifts, invitations, voice greetings |
 | Billing | Razorpay / Play / App Store subscriptions (Plus ₹49/month, ₹499/year) |
 
@@ -167,9 +183,11 @@ device or an app store yet. See [Known limitations](#known-limitations).
   is therefore unverified.
 - **Local dev database:** `apps/api/lluvia-dev.db` is never migrated. Delete it after pulling a
   schema change (it holds fictional demo data only).
-- **No real messaging or AI provider has been used.** Gemini, Groq, Resend, Meta WhatsApp and Expo push
+- **No real messaging, AI or embedding provider has been used.** Gemini (text and embeddings), Groq, Resend, Meta WhatsApp and Expo push
   are written to their documented APIs and tested with mocks; development uses clearly labelled
-  stand-ins (sample text, a local email outbox, simulated WhatsApp). Nothing claims a real send.
+  stand-ins (sample text, a rule-based assistant, word-matching search, a local email outbox, simulated
+  WhatsApp). Nothing claims a real send or real AI. Muse and Journal AI prompts have not been tested
+  against a real model, including for prompt injection.
 - **Reminders need the worker running.** Locally that's `pnpm dev:worker`; in production a scheduler must
   call the tick endpoint. Cloud Scheduler / Cloud Tasks are not set up.
 - **No rate limiting** on the API yet. Add it at the edge (Cloud Armor / API gateway) or in the app

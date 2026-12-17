@@ -9,7 +9,9 @@ import { onboardingSchema } from "@lluvia/validation";
 import { FormError } from "@/components/auth/AuthShell";
 import { ProfileFields, type ProfileDraft } from "@/components/app/ProfileFields";
 import { api } from "@/lib/api";
-import { queryKeys, useDevices, useEntitlements, usePreferences, useProfile } from "@/lib/queries";
+import {
+  queryKeys, useDevices, useEntitlements, useIntelligenceStatus, usePreferences, useProfile, useWritingStyle,
+} from "@/lib/queries";
 import { formatBytes } from "@/lib/journal";
 import { clearJournalDevice, journalSync } from "@/lib/journalSync";
 import { signOut } from "@/lib/session";
@@ -37,6 +39,119 @@ function Toggle({ id, label, hint, checked, onChange }: { id: string; label: str
         className={`relative mt-1 h-6 w-11 flex-none rounded-full transition ${checked ? "bg-metallic-crimson" : "bg-muted-rose/30"}`}>
         <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${checked ? "left-[22px]" : "left-0.5"}`} />
       </button>
+    </div>
+  );
+}
+
+function usePrefsUpdate() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: api.me.updatePreferences,
+    onMutate: async (patch) => {
+      await qc.cancelQueries({ queryKey: queryKeys.preferences });
+      const previous = qc.getQueryData<UserPreferences>(queryKeys.preferences);
+      if (previous) qc.setQueryData(queryKeys.preferences, { ...previous, ...patch });
+      return { previous };
+    },
+    onError: (_e, _p, ctx) => ctx?.previous && qc.setQueryData(queryKeys.preferences, ctx.previous),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: queryKeys.preferences });
+      void qc.invalidateQueries({ queryKey: queryKeys.intelligence });
+    },
+  });
+}
+
+function WritingStyleEditor() {
+  const qc = useQueryClient();
+  const style = useWritingStyle();
+  const [examples, setExamples] = useState<string[] | null>(null);
+  const [enabled, setEnabled] = useState(false);
+  const [saved, setSaved] = useState(false);
+  useEffect(() => {
+    if (style.data && examples === null) {
+      setExamples(style.data.examples.map((e) => e.text));
+      setEnabled(style.data.enabled);
+    }
+  }, [style.data, examples]);
+  const save = useMutation({
+    mutationFn: () => api.intelligence.setWritingStyle(enabled, (examples ?? []).map((t) => t.trim()).filter(Boolean)
+      .map((text) => ({ text, source: "typed" as const }))),
+    onSuccess: (d) => { qc.setQueryData(queryKeys.writingStyle, d); setSaved(true); setTimeout(() => setSaved(false), 2000); },
+  });
+  if (!style.data || examples === null) return <div className="h-24 animate-pulse rounded-lg bg-soft-blush/50" />;
+  if (!style.data.available_on_plan) {
+    return (
+      <p className="py-3 text-sm text-muted-rose">
+        <span className="font-medium text-deep-burgundy">Writing in your style</span> — AI greetings that sound like you,
+        from a few examples you choose. Part of LLUVIA Plus.
+      </p>
+    );
+  }
+  const tooShort = examples.some((t) => t.trim() && t.trim().length < 20);
+  return (
+    <form className="space-y-3 py-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+      <div className="flex items-start justify-between gap-6">
+        <div>
+          <p className="font-medium text-deep-burgundy" id="style-title">Write greetings in my style</p>
+          <p className="mt-0.5 text-sm text-muted-rose">
+            Paste up to five messages you&apos;ve written (20–600 characters each). They&apos;re sent with AI greeting
+            requests as style examples only.
+          </p>
+        </div>
+        <button type="button" role="switch" aria-checked={enabled} aria-labelledby="style-title" onClick={() => setEnabled(!enabled)}
+          className={`relative mt-1 h-6 w-11 flex-none rounded-full transition ${enabled ? "bg-metallic-crimson" : "bg-muted-rose/30"}`}>
+          <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${enabled ? "left-[22px]" : "left-0.5"}`} />
+        </button>
+      </div>
+      {examples.map((t, i) => (
+        <div key={i} className="flex items-start gap-2">
+          <label htmlFor={`style-${i}`} className="sr-only">Example {i + 1}</label>
+          <textarea id={`style-${i}`} className="input min-h-[64px] flex-1" maxLength={600} value={t}
+            onChange={(e) => setExamples(examples.map((x, j) => (j === i ? e.target.value : x)))} />
+          <button type="button" className="btn-ghost px-2" aria-label={`Remove example ${i + 1}`}
+            onClick={() => setExamples(examples.filter((_, j) => j !== i))}>Remove</button>
+        </div>
+      ))}
+      {examples.length < 5 && (
+        <button type="button" className="btn-ghost" onClick={() => setExamples([...examples, ""])}>Add an example</button>
+      )}
+      {tooShort && <p className="text-sm text-[#A30E19]">Each example needs at least 20 characters.</p>}
+      <FormError message={save.error ? (save.error as Error).message : null} />
+      <div className="flex items-center gap-3">
+        <button type="submit" className="btn-primary" disabled={save.isPending || tooShort || (enabled && !examples.some((t) => t.trim()))}>
+          {save.isPending ? "Saving…" : "Save style"}
+        </button>
+        {saved && <span role="status" className="text-sm text-[#1B6B3A]">Saved</span>}
+      </div>
+    </form>
+  );
+}
+
+function IntelligenceSection() {
+  const prefs = usePreferences();
+  const status = useIntelligenceStatus();
+  const update = usePrefsUpdate();
+  if (!prefs.data) return <div className="h-40 animate-pulse rounded-lg bg-soft-blush/50" />;
+  const p = prefs.data;
+  const s = status.data;
+  return (
+    <div className="divide-y divide-muted-rose/10">
+      <FormError message={update.isError ? "That change didn't save. Please try again." : null} />
+      {s && (
+        <p className="pb-3 text-sm text-charcoal/80">
+          {!s.ai.available ? "No AI provider is configured on this server, so AI features are unavailable."
+            : s.ai.simulated ? "Development mode: AI features use clearly labelled rule-based stand-ins, not real AI."
+              : "AI features use an external AI service. Only what you allow below is sent, for the request you make."}
+          {s.search.available && s.search.simulated && " Search by meaning uses a word-matching stand-in in development."}
+        </p>
+      )}
+      <Toggle id="memory_ai_enabled" label="AI may use my memories"
+        hint="For greetings and Muse. Each memory and each person also has its own switch. Off means no memory is ever sent to AI."
+        checked={p.memory_ai_enabled} onChange={(v) => update.mutate({ memory_ai_enabled: v })} />
+      <Toggle id="journal_ai_enabled" label="Journal AI"
+        hint={`Off by default${s && !s.journal_ai_on_plan ? " (LLUVIA Plus)" : ""}. When on, AI may read only entries you mark “AI may read this entry” — never Vault entries on our servers. Turning it off deletes the diary search index.`}
+        checked={p.journal_ai_enabled} onChange={(v) => update.mutate({ journal_ai_enabled: v })} />
+      <WritingStyleEditor />
     </div>
   );
 }
@@ -114,9 +229,6 @@ function PrivacySection() {
         checked={p.hide_journal_previews} onChange={(v) => update.mutate({ hide_journal_previews: v })} />
       <Toggle id="hide_sensitive_previews" label="Hide sensitive notification content" hint="Notifications say that something happened, not what it says."
         checked={p.notifications.hide_sensitive_previews} onChange={(v) => setNotif("hide_sensitive_previews", v)} />
-      <Toggle id="journal_ai_enabled" label="Allow AI help with my journal"
-        hint="Off by default. Even when on, AI only sees entries you select, and never Vault content on our servers."
-        checked={p.journal_ai_enabled} onChange={(v) => update.mutate({ journal_ai_enabled: v })} />
       <Toggle id="occasion_reminders" label="Occasion reminders"
         hint="Before each birthday, anniversary and occasion in My Circle, on the days you chose for it."
         checked={p.notifications.occasion_reminders} onChange={(v) => setNotif("occasion_reminders", v)} />
@@ -370,6 +482,7 @@ export default function SettingsPage() {
       <h1 className="font-display text-4xl text-deep-burgundy">Settings</h1>
       <Section id="profile" title="Profile"><ProfileSection /></Section>
       <Section id="privacy" title="Privacy & notifications" description="Changes save automatically. Reminders appear in Notifications (the bell); push to your phone works once it's switched on for this server."><PrivacySection /></Section>
+      <Section id="intelligence" title="AI & memories" description="What LLUVIA's AI may use. Changes save automatically."><IntelligenceSection /></Section>
       <Section id="journal" title="Journal" description="On This Day, the Private Vault, storage and exports."><JournalSection /></Section>
       <Section id="devices" title="Devices" description="Everywhere your account is signed in."><DevicesSection /></Section>
       <Section id="plan" title="Plan & usage"><PlanSection /></Section>

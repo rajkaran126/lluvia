@@ -51,6 +51,8 @@ export interface UserPreferences {
   hide_journal_previews: boolean;
   reduce_motion: boolean;
   journal_ai_enabled: boolean;
+  /** Account-wide switch: may AI use saved memories? (Per-contact and per-memory switches still apply.) */
+  memory_ai_enabled: boolean;
   on_this_day_enabled: boolean;
   on_this_day_excluded_dates: ISODate[];
   vault_auto_lock_minutes: number;
@@ -372,3 +374,4 @@ export interface HealthStatus {
 
 export * from "./journal";
 export * from "./wishes";
+export * from "./intelligence";

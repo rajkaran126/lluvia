@@ -21,9 +21,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
-    AuditLog, Card, Contact, ContactGroup, ContactGroupMember, ContactPreferences, Delivery, Greeting, GreetingVersion,
+    AIAction, AIConversation, AIMessage, AuditLog, Card, Contact, ContactGroup, ContactGroupMember, ContactPreferences, Delivery, Greeting, GreetingVersion,
     Journal, JournalAttachment, JournalCategory, JournalEntry, MediaAsset, MoodRecord, Notification, Occasion, Profile,
-    RecipientConsent, ScheduledJob, Subscription, Template, UserDevice, UserPreferences, VaultKey, utcnow,
+    JournalReflection, Memory, MemorySource, RecipientConsent, ScheduledJob, Subscription, Template, UserDevice,
+    UserPreferences, VaultKey, WritingProfile, utcnow,
 )
 from app.services import journal_doc
 from app.services.journal import is_sealed
@@ -233,11 +234,27 @@ async def build_account_export(session: AsyncSession, profile: Profile) -> Any:
                                             skip=("owner_id", "token_hash")),
         }
         zf.writestr("wishes.json", json.dumps(wishes, ensure_ascii=False, indent=2))
+
+        # Memories, Muse and Journal AI (Phase 5). Search vectors are derived data and are left out.
+        memory_ids = [m.id for m in (await session.scalars(select(Memory).where(Memory.owner_id == owner))).all()]
+        intelligence = {
+            "memories": await rows(Memory, Memory.owner_id == owner),
+            "memory_sources": await rows(MemorySource, MemorySource.owner_id == owner) if memory_ids else [],
+            "writing_style": await rows(WritingProfile, WritingProfile.owner_id == owner),
+            "muse_conversations": await rows(AIConversation, AIConversation.owner_id == owner),
+            "muse_messages": await rows(AIMessage, AIMessage.owner_id == owner),
+            "muse_suggestions": await rows(AIAction, AIAction.owner_id == owner),
+            "journal_reflections": await rows(JournalReflection, JournalReflection.owner_id == owner),
+        }
+        zf.writestr("intelligence.json", json.dumps(intelligence, ensure_ascii=False, indent=2))
         await _write_journal(zf, session, owner, None, include_media=True, include_sealed=True)
         zf.writestr("README.txt", README.format(
             when=utcnow().strftime("%Y-%m-%d %H:%M UTC"),
             extra="\n  account.json    your profile, settings, plan, devices, Circle, occasions, moods and the\n"
                   "                  activity log of your own account actions\n"
+                  "  wishes.json     greetings, versions, templates, cards, schedules, deliveries, notifications\n"
+                  "  intelligence.json  memories (and where they came from), writing-style examples, Muse\n"
+                  "                  conversations and suggestions, saved diary reflections\n"
                   "\nLetters to your future self are included here even if still sealed.\n"))
     buf.seek(0)
     return buf

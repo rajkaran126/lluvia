@@ -15,16 +15,17 @@ from app.core.db import get_session
 from app.core.errors import ApiError
 from app.models import Card, Greeting, GreetingVersion, Profile, ScheduledJob, Template, utcnow
 from app.schemas.wishes import (
-    AIStatusOut, AIUsage, GenerateOut, GenerateRequest, GreetingCreate, GreetingOut, GreetingPage, GreetingUpdate,
+    AIStatusOut, AIUsage, ContextUsedOut, GenerateOut, GenerateRequest, GreetingCreate, GreetingOut, GreetingPage, GreetingUpdate,
     GreetingVersionOut, TemplateCreate, TemplateOut, TransformOut, TransformRequest,
 )
 from app.services import ai, idempotency
 from app.services import template_catalog as catalog
 from app.services.circle import bump, conflict
 from app.services.greetings import (
-    SYSTEM_PROMPT, add_version, clean_text, contact_context, dev_notice, generation_prompt, get_owned_greeting,
+    SYSTEM_PROMPT, add_version, clean_text, dev_notice, generation_prompt, get_owned_greeting,
     greetings_out, recipient_for, transform_prompt, validate_links,
 )
+from app.services.intelligence import contact_context, style_block, writing_style
 from app.services.usage import charge, meter_usage, refund
 
 router = APIRouter(tags=["wishes"])
@@ -92,7 +93,7 @@ async def create_greeting(body: GreetingCreate, profile: Profile = Depends(curre
         tpl = await _template(session, profile.id, body.template_id)
         if tpl["kind"] != "greeting":
             raise ApiError(422, "validation_failed", "That's a card template.")
-        contact, _ = await contact_context(session, profile.id, body.contact_id, False)
+        contact, _, _ = await contact_context(session, profile.id, body.contact_id, False)
         fields["recipient_name"] = recipient_for(contact, body.recipient_name)
         text = catalog.fill_name(tpl["body"], fields["recipient_name"])
         source = "template"
@@ -198,8 +199,12 @@ async def generate(body: GenerateRequest, profile: Profile = Depends(current_pro
     today = local_today(profile)
     existing = await get_owned_greeting(session, profile.id, body.greeting_id) if body.greeting_id else None
     await validate_links(session, profile.id, body.contact_id, body.occasion_id)
-    contact, ctx = await contact_context(session, profile.id, body.contact_id, body.options.use_contact_details)
+    query = " ".join(x for x in (body.occasion.replace("_", " "), body.custom_occasion, body.notes) if x)
+    contact, ctx, used = await contact_context(session, profile.id, body.contact_id, body.options.use_contact_details,
+                                               query=query, exclude_greeting=body.greeting_id)
     recipient = recipient_for(contact, body.recipient_name)
+    examples = await writing_style(session, profile.id) if body.options.use_writing_style else []
+    used.writing_style = bool(examples)
 
     charge_key = f"ai:{key or uuid.uuid4()}"
     await charge(session, profile.id, "ai_greetings", charge_key, "greeting generation", today,
@@ -210,10 +215,12 @@ async def generate(body: GenerateRequest, profile: Profile = Depends(current_pro
         task="generate", system=SYSTEM_PROMPT,
         prompt=generation_prompt(occasion=body.occasion, custom_occasion=body.custom_occasion, language=body.language,
                                  tone=body.tone, length=body.length, options=body.options.model_dump(),
-                                 recipient=recipient, contact_ctx=ctx, notes=body.notes, count=body.count),
+                                 recipient=recipient, contact_ctx=ctx, notes=body.notes, count=body.count,
+                                 style=style_block(examples)),
         context={"occasion": body.occasion, "custom_occasion": body.custom_occasion, "tone": body.tone,
                  "length": body.length, "recipient_name": recipient, "emoji": body.options.emoji,
-                 "count": body.count, "nonce": charge_key})
+                 "count": body.count, "nonce": charge_key,
+                 "memory_titles": [m["title"] for m in used.memories]})
     try:
         result = await ai.run(req)
         texts = [t for t in (clean_text(x) for x in (result.data.get("greetings") or [])) if t][: body.count]
@@ -239,10 +246,10 @@ async def generate(body: GenerateRequest, profile: Profile = Depends(current_pro
         bump(g)
         change = "regenerated"
     versions = [await add_version(session, g, t, change, result.provider) for t in texts]
-    used, limit = await meter_usage(session, profile.id, "ai_greetings", today)
+    used_n, limit = await meter_usage(session, profile.id, "ai_greetings", today)
     out = GenerateOut(greeting=await _out(session, g), variations=[GreetingVersionOut.model_validate(v) for v in versions],
                       provider=result.provider, notice=dev_notice(result.provider, body.language),
-                      usage=AIUsage(used=used, limit=limit))
+                      usage=AIUsage(used=used_n, limit=limit), context_used=ContextUsedOut(**used.as_dict()))
     idempotency.remember(session, profile.id, key, "greetings.generate", 200, out.model_dump(mode="json"))
     await session.commit()
     return out

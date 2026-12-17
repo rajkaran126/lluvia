@@ -1,8 +1,17 @@
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import type { CalendarQuery, ContactListQuery, EntryListQuery, GreetingListQuery, JobListQuery } from "@lluvia/contracts";
+import type {
+  CalendarQuery, ContactListQuery, EntryListQuery, GreetingListQuery, JobListQuery, MemoryListQuery,
+} from "@lluvia/contracts";
 import { api } from "@/lib/api";
 
 export const keys = {
+  intelligence: ["intelligence"] as const,
+  intelligenceStatus: ["intelligence", "status"] as const,
+  memories: (q: MemoryListQuery) => ["intelligence", "memories", q] as const,
+  memorySearch: (q: string) => ["intelligence", "memory-search", q] as const,
+  muse: ["muse"] as const,
+  museConversations: ["muse", "conversations"] as const,
+  museConversation: (id: string) => ["muse", "conversation", id] as const,
   dashboard: ["dashboard"] as const,
   me: ["me"] as const,
   entitlements: ["me", "entitlements"] as const,
@@ -115,4 +124,21 @@ export function invalidateFlow(qc: QueryClient) {
     qc.invalidateQueries({ queryKey: keys.dashboard }),
     qc.invalidateQueries({ queryKey: keys.notifications }),
   ]);
+}
+
+export const useIntelligenceStatus = () =>
+  useQuery({ queryKey: keys.intelligenceStatus, queryFn: api.intelligence.status });
+export const useMemories = (q: MemoryListQuery) =>
+  useQuery({ queryKey: keys.memories(q), queryFn: () => api.memories.list(q), placeholderData: (prev) => prev });
+export const useMemorySearch = (q: string) =>
+  useQuery({ queryKey: keys.memorySearch(q), queryFn: () => api.memories.search(q), enabled: q.trim().length > 0,
+    placeholderData: (prev) => prev });
+export const useMuseConversations = (enabled: boolean) =>
+  useQuery({ queryKey: keys.museConversations, queryFn: api.muse.conversations, enabled });
+export const useMuseConversation = (id: string | null) =>
+  useQuery({ queryKey: keys.museConversation(id ?? ""), queryFn: () => api.muse.conversation(id!), enabled: Boolean(id) });
+
+/** Memories, reflections or AI usage changed. */
+export function invalidateIntelligence(qc: QueryClient) {
+  return qc.invalidateQueries({ queryKey: keys.intelligence });
 }

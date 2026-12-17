@@ -57,7 +57,12 @@ export function routeForLink(link: string | null): Href | null {
   if (path.startsWith("/app/wishes")) return "/wishes";
   if (path.startsWith("/app/flow")) return "/flow";
   if (path.startsWith("/app/notifications")) return "/notifications";
+  if (path === "/app/journal" && /^[0-9a-f-]{36}$/.test(params.entry ?? "")) {
+    return { pathname: "/journal/[id]", params: { id: params.entry } };
+  }
   if (path.startsWith("/app/journal")) return "/journal";
+  if (path.startsWith("/app/memories")) return "/memories";
+  if (path.startsWith("/app/muse")) return "/muse";
   if (path.startsWith("/app/circle")) return "/circle";
   return null;
 }

@@ -1,13 +1,14 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, Response
+from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import current_profile, local_today
 from app.core.config import Settings, get_settings
 from app.core.db import get_session
 from app.core.errors import ApiError
-from app.models import AuditLog, Profile, UserPreferences, utcnow
+from app.models import AuditLog, JournalEntryEmbedding, Profile, UserPreferences, utcnow
 from app.schemas import (
     AccountDeletionRequest, EntitlementsOut, NotificationPreferences, PreferencesOut, PreferencesUpdate,
     ProfileOut, ProfileUpdate,
@@ -52,6 +53,7 @@ def _prefs_out(prefs: UserPreferences) -> PreferencesOut:
         hide_journal_previews=prefs.hide_journal_previews,
         reduce_motion=prefs.reduce_motion,
         journal_ai_enabled=prefs.journal_ai_enabled,
+        memory_ai_enabled=prefs.memory_ai_enabled,
         on_this_day_enabled=prefs.on_this_day_enabled,
         on_this_day_excluded_dates=sorted(date.fromisoformat(d) for d in prefs.on_this_day_excluded_dates or []),
         vault_auto_lock_minutes=prefs.vault_auto_lock_minutes,
@@ -84,6 +86,8 @@ async def update_preferences(
         if "notifications" in changes:  # the reminder time may have changed
             await session.flush()
             await resync_owner_reminders(session, profile.id)
+        if changes.get("journal_ai_enabled") is False:  # turning Journal AI off removes its search index
+            await session.execute(delete(JournalEntryEmbedding).where(JournalEntryEmbedding.owner_id == profile.id))
         await session.commit()
         await session.refresh(prefs)
     return _prefs_out(prefs)

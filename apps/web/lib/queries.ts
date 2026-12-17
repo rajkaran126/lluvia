@@ -1,7 +1,9 @@
 "use client";
 
 import { useQuery, type QueryClient } from "@tanstack/react-query";
-import type { CalendarQuery, ContactListQuery, EntryListQuery, GreetingListQuery, JobListQuery } from "@lluvia/contracts";
+import type {
+  CalendarQuery, ContactListQuery, EntryListQuery, GreetingListQuery, JobListQuery, MemoryListQuery,
+} from "@lluvia/contracts";
 import { api } from "@/lib/api";
 
 export const queryKeys = {
@@ -42,6 +44,16 @@ export const queryKeys = {
   channels: ["flow", "channels"] as const,
   consents: ["flow", "consents"] as const,
   notifications: ["notifications"] as const,
+  intelligence: ["intelligence"] as const,
+  intelligenceStatus: ["intelligence", "status"] as const,
+  suggestions: ["intelligence", "suggestions"] as const,
+  writingStyle: ["intelligence", "writing-style"] as const,
+  memories: (q: MemoryListQuery) => ["intelligence", "memories", q] as const,
+  memorySearch: (q: string, contactId?: string) => ["intelligence", "memory-search", q, contactId ?? ""] as const,
+  reflections: ["intelligence", "reflections"] as const,
+  muse: ["muse"] as const,
+  museConversations: ["muse", "conversations"] as const,
+  museConversation: (id: string) => ["muse", "conversation", id] as const,
 };
 
 export const useProfile = () => useQuery({ queryKey: queryKeys.me, queryFn: api.me.get });
@@ -105,6 +117,29 @@ export const useConsents = () => useQuery({ queryKey: queryKeys.consents, queryF
 export const useNotifications = (enabled = true) =>
   useQuery({ queryKey: queryKeys.notifications, queryFn: () => api.notifications.list(false, 50), enabled,
     refetchInterval: enabled ? 60_000 : false, refetchOnWindowFocus: true });
+
+export const useIntelligenceStatus = () =>
+  useQuery({ queryKey: queryKeys.intelligenceStatus, queryFn: api.intelligence.status });
+export const useSuggestions = () =>
+  useQuery({ queryKey: queryKeys.suggestions, queryFn: () => api.intelligence.suggestions(30) });
+export const useWritingStyle = () => useQuery({ queryKey: queryKeys.writingStyle, queryFn: api.intelligence.writingStyle });
+export const useMemories = (q: MemoryListQuery, enabled = true) =>
+  useQuery({ queryKey: queryKeys.memories(q), queryFn: () => api.memories.list(q), placeholderData: (prev) => prev, enabled });
+export const useMemorySearch = (q: string, contactId?: string) =>
+  useQuery({ queryKey: queryKeys.memorySearch(q, contactId), queryFn: () => api.memories.search(q, contactId),
+    enabled: q.trim().length > 0, placeholderData: (prev) => prev });
+export const useReflections = (enabled = true) =>
+  useQuery({ queryKey: queryKeys.reflections, queryFn: api.journalAI.reflections, enabled });
+export const useMuseConversations = (enabled = true) =>
+  useQuery({ queryKey: queryKeys.museConversations, queryFn: api.muse.conversations, enabled });
+export const useMuseConversation = (id: string | null) =>
+  useQuery({ queryKey: queryKeys.museConversation(id ?? ""), queryFn: () => api.muse.conversation(id!),
+    enabled: Boolean(id) });
+
+/** Memories, reflections, style or AI usage changed. */
+export function invalidateIntelligence(qc: QueryClient) {
+  return qc.invalidateQueries({ queryKey: queryKeys.intelligence });
+}
 
 /** Greetings, cards or templates changed. */
 export function invalidateWishes(qc: QueryClient) {

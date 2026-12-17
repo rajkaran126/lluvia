@@ -4,13 +4,13 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import type { Greeting, GreetingTone, GreetingVersion, TransformRequest } from "@lluvia/contracts";
+import type { ContextUsed, Greeting, GreetingTone, GreetingVersion, TransformRequest } from "@lluvia/contracts";
 import { GREETING_LANGUAGES, GREETING_TONE_LABELS, GREETING_TONES } from "@lluvia/contracts";
 import { isVersionConflict, newIdempotencyKey } from "@lluvia/api-client";
 import { FormError } from "@/components/auth/AuthShell";
 import { ConfirmDialog } from "@/components/circle/ConfirmDialog";
 import { Icons } from "@/components/icons";
-import { AIUsageMeter, DevNotice, GreetingControls, type GreetingSettings } from "@/components/wishes/GreetingControls";
+import { AIUsageMeter, ContextUsedNote, DevNotice, GreetingControls, type GreetingSettings } from "@/components/wishes/GreetingControls";
 import { ScheduleDialog } from "@/components/wishes/ScheduleDialog";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/circle";
@@ -132,6 +132,7 @@ export default function GreetingEditorPage() {
   const latest = useRef<Greeting | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [contextUsed, setContextUsed] = useState<ContextUsed | null>(null);
   const [translateTo, setTranslateTo] = useState("hi");
   const [toneTo, setToneTo] = useState<GreetingTone>("poetic");
   const [rewriteOpen, setRewriteOpen] = useState(false);
@@ -246,6 +247,7 @@ export default function GreetingEditorPage() {
       accept(out.greeting);
       setVariations(out.variations);
       setNotice(out.notice);
+      setContextUsed(out.context_used);
       setRewriteOpen(false);
       qc.setQueryData(queryKeys.aiStatus, (s: unknown) => (s ? { ...(s as object), usage: out.usage } : s));
       void invalidateWishes(qc);
@@ -331,6 +333,7 @@ export default function GreetingEditorPage() {
               <span>{text.length} / 4000{text.length > 900 ? " · too long for automated WhatsApp (900)" : ""}</span>
             </div>
             <DevNotice notice={notice} />
+            <ContextUsedNote used={contextUsed} />
           </section>
 
           {variations && variations.length > 1 && (

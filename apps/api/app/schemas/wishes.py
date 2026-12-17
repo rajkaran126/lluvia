@@ -31,8 +31,11 @@ class GreetingOptions(BaseModel):
     formality: Scale = 2
     personalisation: Scale = 3
     emoji: Literal["none", "some", "lots"] = "some"
-    # Use the contact details the user allowed for AI on that contact (ai_allowed_fields). Never the diary.
+    # Use what the user saved about that contact and allowed for AI: profile fields in ai_allowed_fields and
+    # memories with AI allowed (unless memory AI is off for the account). Never the diary.
     use_contact_details: bool = False
+    # Match the sender's chosen writing-style examples (Plus; only when the style profile is on).
+    use_writing_style: bool = True
 
 
 # ---------------------------------------------------------------------------
@@ -148,6 +151,14 @@ class AIUsage(BaseModel):
     limit: int
 
 
+class ContextUsedOut(BaseModel):
+    """What the AI request was given about the person (source attribution, §19)."""
+    fields: list[str] = []
+    memories: list[dict] = []
+    previous_greetings: int = 0
+    writing_style: bool = False
+
+
 class GenerateOut(BaseModel):
     greeting: GreetingOut
     variations: list[GreetingVersionOut]
@@ -155,6 +166,7 @@ class GenerateOut(BaseModel):
     # Set when the text is development sample text rather than AI output.
     notice: str | None = None
     usage: AIUsage
+    context_used: ContextUsedOut = ContextUsedOut()
 
 
 class TransformOut(BaseModel):

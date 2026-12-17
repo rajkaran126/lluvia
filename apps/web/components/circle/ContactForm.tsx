@@ -296,15 +296,15 @@ export function ContactForm({ initial, groups, withDates, submitting, serverErro
         </div>
       </Section>
 
-      <Section title="LLUVIA Muse permissions" defaultOpen={false}
-        description="Muse isn't available yet. These choices are saved now and honoured when it arrives; nothing is shared until you allow it.">
+      <Section title="AI permissions" defaultOpen={false}
+        description="What AI greetings and Muse may use about this person. Turning this off covers their memories too.">
         <label className="flex items-start gap-3 text-sm text-deep-burgundy">
           <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#C9184A]" checked={d.ai_context_allowed}
             onChange={(e) => set("ai_context_allowed", e.target.checked)} />
-          <span>Muse may use details about this person that I tick below</span>
+          <span>AI may use what I&apos;ve saved about this person: their memories with AI allowed, and the details I tick below</span>
         </label>
         <fieldset disabled={!d.ai_context_allowed} className="disabled:opacity-50">
-          <legend className="sr-only">Details Muse may use</legend>
+          <legend className="sr-only">Details AI may use</legend>
           <div className="grid gap-2 sm:grid-cols-2">
             {AI_FIELDS.map((a) => (
               <label key={a.key} className="flex items-center gap-3 text-sm text-charcoal/85">

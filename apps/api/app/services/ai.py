@@ -165,7 +165,7 @@ def ai_status(settings: Settings | None = None) -> dict:
 async def run(req: AIRequest) -> AIResponse:
     providers = configured_providers()
     if not providers:
-        raise ApiError(503, "ai_unavailable", "AI greetings aren't available on this server yet.")
+        raise ApiError(503, "ai_unavailable", "AI isn't available on this server yet.")
     last: ProviderError | None = None
     for provider in providers:
         try:
