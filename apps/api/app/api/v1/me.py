@@ -16,6 +16,7 @@ from app.schemas import (
 from app.services.entitlements import compute_entitlements
 from app.services.flow import resync_owner_reminders
 from app.services.media import CARD_BUCKET, LocalMediaStore, get_media_store
+from app.services.moments import CELEBRATION_BUCKET
 from app.services.supabase_admin import delete_supabase_auth_user
 
 router = APIRouter(prefix="/me", tags=["profile"])
@@ -116,6 +117,7 @@ async def delete_me(
         await store.delete_owner(user_id)
         if not isinstance(store, LocalMediaStore):  # the local store keeps card images in the same folder
             await get_media_store(CARD_BUCKET).delete_owner(user_id)
+            await get_media_store(CELEBRATION_BUCKET).delete_owner(user_id)
     if settings.supabase_url and settings.supabase_service_role_key:
         await delete_supabase_auth_user(settings, user_id)
     else:

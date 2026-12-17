@@ -9,21 +9,24 @@ from app.models import SubscriptionPlan
 
 _SHARED_FEATURES = {"vault": True, "diary_lock": True, "offline_journal": True}
 _PLUS_ONLY = ["muse", "recurring_scheduling", "automated_delivery", "voice_greetings",
-              "time_capsules", "together", "journal_ai", "life_replay", "advanced_memory", "writing_style"]
+              "time_capsules", "together", "journal_ai", "life_replay", "advanced_memory", "writing_style",
+              "virtual_gifts", "premium_templates", "gift_recommendations"]
 
 PLAN_DEFINITIONS = [
     dict(
         code="free", name="LLUVIA Free", monthly_price_paise=0, annual_price_paise=None,
         limits={"contacts": 25, "ai_greetings_per_month": 10, "surprise_pages_per_month": 1,
                 "journal_storage_mb": 500, "deliveries_per_month": 0, "card_images": 50,
-                "memories": 100, "ai_assist_per_month": 0},
+                "memories": 100, "ai_assist_per_month": 0, "voice_tts_per_month": 0,
+                "celebration_media": 30},
         features={**{k: False for k in _PLUS_ONLY}, **_SHARED_FEATURES},
     ),
     dict(
         code="plus", name="LLUVIA Plus", monthly_price_paise=4900, annual_price_paise=49900,
         limits={"contacts": 100, "ai_greetings_per_month": 50, "surprise_pages_per_month": 10,
                 "journal_storage_mb": 5000, "deliveries_per_month": 60, "card_images": 500,
-                "memories": 2000, "ai_assist_per_month": 300},
+                "memories": 2000, "ai_assist_per_month": 300, "voice_tts_per_month": 30,
+                "celebration_media": 300},
         features={**{k: True for k in _PLUS_ONLY}, **_SHARED_FEATURES},
     ),
 ]

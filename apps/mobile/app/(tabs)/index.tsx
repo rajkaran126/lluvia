@@ -111,9 +111,11 @@ function Home({ data, timezone }: { data: DashboardSummary; timezone?: string })
       <Text style={styles.section} accessibilityRole="header">Create something beautiful</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
         <Tile icon="mail-open-outline" title="LLUVIA Wishes" body="Personalised greetings" onPress={() => router.push("/wishes")} />
-        <Tile icon="gift-outline" title="LLUVIA Moments" body="Interactive surprises" onPress={() => router.push("/create")} />
+        <Tile icon="globe-outline" title="LLUVIA Moments" body="Interactive surprises" onPress={() => router.push("/moments")} />
         <Tile icon="sparkles-outline" title="LLUVIA Muse" body="Your AI companion" onPress={() => router.push("/muse")} />
         <Tile icon="heart-outline" title="LLUVIA Memories" body="Preserve your moments" onPress={() => router.push("/memories")} />
+        <Tile icon="gift-outline" title="LLUVIA Gifts" body="Virtual gifts and ideas" onPress={() => router.push("/gifts")} />
+        <Tile icon="musical-notes-outline" title="Voice greetings" body="Say it out loud" onPress={() => router.push("/voice")} />
       </View>
 
       {data.upcoming_occasions.length > 1 && (

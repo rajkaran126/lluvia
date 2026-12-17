@@ -25,11 +25,11 @@ const ITEMS: Item[] = [
   { icon: "alarm-outline", label: "Reminder", href: () => "/flow/new" },
   { icon: "heart-outline", label: "Memory", href: () => "/memories/edit" },
   { icon: "chatbubble-ellipses-outline", label: "Ask Muse", href: () => "/muse" },
-  { icon: "globe-outline", label: "Surprise website", phase: 6 },
-  { icon: "musical-notes-outline", label: "Voice greeting", phase: 6 },
-  { icon: "gift-outline", label: "Digital gift", phase: 6 },
+  { icon: "globe-outline", label: "Surprise website", href: () => "/moments/new" },
+  { icon: "musical-notes-outline", label: "Voice greeting", href: () => "/voice" },
+  { icon: "gift-outline", label: "Digital gift", href: () => "/gifts/new" },
   { icon: "hourglass-outline", label: "Time capsule", phase: 8 },
-  { icon: "mail-outline", label: "Invitation", phase: 6 },
+  { icon: "mail-outline", label: "Invitation", href: () => ({ pathname: "/moments/new", params: { template: "invitation" } }) },
 ];
 
 export default function CreateScreen() {

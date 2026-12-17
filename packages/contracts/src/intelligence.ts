@@ -296,4 +296,6 @@ export const MUSE_TOOL_LABELS: Record<string, string> = {
   cancel_scheduled: "Suggested cancelling a schedule",
   save_memory: "Suggested saving a memory",
   create_journal_entry: "Suggested a diary entry",
+  suggest_gifts: "Looked up gift ideas",
+  create_surprise_page: "Suggested a surprise page",
 };

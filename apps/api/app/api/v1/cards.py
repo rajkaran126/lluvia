@@ -35,7 +35,8 @@ async def _check_assets(session: AsyncSession, owner_id: uuid.UUID, ids: set[uui
     if not ids:
         return
     found = set((await session.scalars(select(MediaAsset.id).where(
-        MediaAsset.id.in_(ids), MediaAsset.owner_id == owner_id, MediaAsset.deleted_at.is_(None)))).all())
+        MediaAsset.id.in_(ids), MediaAsset.owner_id == owner_id, MediaAsset.kind == "card_image",
+        MediaAsset.deleted_at.is_(None)))).all())
     if found != ids:
         raise ApiError(422, "invalid_card", "This card uses an image that isn't available any more.")
 
@@ -136,7 +137,7 @@ async def upload_card_image(request: Request, file: UploadFile = File(...), prof
     plan = await plan_for(session, profile.id)
     limit = int(plan.limits.get("card_images", 50))
     used = await session.scalar(select(func.count()).select_from(MediaAsset).where(
-        MediaAsset.owner_id == profile.id, MediaAsset.deleted_at.is_(None))) or 0
+        MediaAsset.owner_id == profile.id, MediaAsset.kind == "card_image", MediaAsset.deleted_at.is_(None))) or 0
     if used >= limit:
         raise ApiError(409, "card_image_limit_reached",
                        f"Your plan includes {limit} card images. Remove some from your cards to add more.")

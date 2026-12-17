@@ -152,6 +152,13 @@ export default function ContactScreen() {
 
         <ContactMemoriesCard contactId={c.id} aiAllowed={c.ai_context_allowed} />
 
+        <View style={{ flexDirection: "row", gap: 18, flexWrap: "wrap" }}>
+          <Pressable onPress={() => router.push({ pathname: "/moments/new", params: { contact: c.id } })} accessibilityRole="button">
+            <Text style={formStyles.link}>Make a surprise page</Text></Pressable>
+          <Pressable onPress={() => router.push({ pathname: "/gifts/new", params: { contact: c.id } })} accessibilityRole="button">
+            <Text style={formStyles.link}>Send a virtual gift</Text></Pressable>
+        </View>
+
         <Card style={{ gap: 8 }}>
           <Text style={formStyles.section}>Contact details</Text>
           {c.phones.length === 0 && c.emails.length === 0 && <Text style={formStyles.muted}>No phone or email saved.</Text>}

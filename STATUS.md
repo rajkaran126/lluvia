@@ -1,6 +1,6 @@
 # LLUVIA — implementation status
 
-Last updated: 2026-12-17 · Build phase: **5 (LLUVIA intelligence: Memories, Muse, Journal AI, search by meaning)**
+Last updated: 2026-12-17 · Build phase: **6 (Celebration experiences: Moments, voice greetings, gifts)**
 
 Legend:
 - ✅ **Done**: built and verified as described in the notes column.
@@ -165,12 +165,33 @@ device or an app store yet. See [Known limitations](#known-limitations).
 | Web | Memories, Muse, Reflect (period reflections, saved reflections, diary search), entry AI panel, "keep as a memory", contact memories and starters, Settings → AI & memories, composer "what was used" | 🟡 | Typecheck and production build pass. Checked in the browser in demo mode: Memories, Reflect and Muse plan gates, the Journal → Reflect links, and (with the demo temporarily on Plus) a Muse turn that proposed a reminder awaiting approval, labelled as the development stand-in. **Approving from the browser, the entry AI panel and settings were not clicked through this time**; they are covered by API tests |
 | Mobile | Memories (list, search, add/edit, keep from an entry), Muse chat with approvals, contact memories, profile switch, composer "what was used" | 🟡 | Typecheck and Android/iOS Metro bundles pass; **not run on a device**. `expo-doctor` now flags 8 Expo packages as behind newer SDK 58 patch/minor releases (dependencies unchanged in this phase; not upgraded). Journal AI tasks, Reflect and writing style are web-only for now (the app says where to find them) |
 
+## Phase 6 — Celebration experiences
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Data | Migration `20261217000001_celebrations.sql` | ✅ | Surprise pages, visitor messages/RSVPs, anonymous counts, rate-limit counters, voice greetings, digital gifts, gift ideas; Muse can propose a page. `pnpm db:check` passes (136 checks, incl. cross-user isolation, API-only counters, https-only links, virtual-only gift kinds) |
+| API | Tests | ✅ | 169 API tests in total; 20 for Phase 6 (incl. a CORS regression found in the browser check) |
+| Moments | Surprise website builder: 17 section types (welcome, greeting, cake with candles, gift unwrapping, memory timeline, gallery/scrapbook/slideshow, countdown, letter, voice/music, celebration effects, quiz, treasure hunt, hidden messages, message wall, invitation, RSVP, finale), 14 templates (10 categories; 4 Plus) | ✅ | Structured documents, no HTML. Draft and published versions are separate; hidden sections never publish; half-finished pages can't be published. Free 1 / Plus 10 new pages a month, counted on first publish only |
+| Moments | Sharing and privacy | ✅ | 128-bit links that can be replaced, unpublishing, optional password (scrypt, rate limited), scheduled opening, expiry, private 30-minute draft preview links, link previews that reveal nothing by default, `noindex`. Visitor messages held for approval; RSVPs private; anonymous counts opt-in and skipped under GPC/DNT |
+| Moments | Memory timelines and greetings | ✅ | The owner can copy chosen memories or a Wishes greeting into a page; nothing is linked or exposed otherwise |
+| Moments | Microphone candle blowing | 🟡 | Optional, local loudness only, never recorded; a button always works. Not tried on real microphones |
+| Voice | Text-to-speech (Google Cloud TTS: 11 languages, female/male, speed) | 🔌 | Plus, 30 a month, refunded on failure (tested with a mocked provider). **Never called with a real key**; without one it is reported unavailable — there is no simulated speech |
+| Voice | Recording, upload, playback, download, sharing | ✅ | Web MediaRecorder and mobile expo-audio; type/size/signature checks; music needs a rights confirmation. No voice cloning |
+| Gifts | Virtual flowers, gift boxes, greeting gifts with animated reveal links | ✅ | Plus. Optional photo, voice note and reveal time; "opened" flag disclosed and skipped under GPC/DNT; reminder to share via Flow. **No payments, merchants or physical orders** |
+| Gifts | Ideas (budget/occasion/interest), wishlist, history | ✅ | Fixed catalogue, every plan, no AI. Shared virtual gifts are added to history |
+| Gifts | Personalised recommendations | 🔌 | Plus, AI assistance allowance; same permission layers as greetings; skips gifts already given. Development uses the catalogue, labelled "not AI" |
+| Muse | Gift ideas and surprise-page drafts | 🔌 | `suggest_gifts` (read) and `create_surprise_page` (proposal; created only on approval, never published) |
+| Web | Moments list, template picker, editor with live preview and autosave, public `/s/[slug]`, preview, gift reveal `/g/[slug]`, Gifts, Voice greetings, contact card | ✅ | Typecheck and production build pass. Checked in the browser in demo mode: public page (cake, gift, wall message → approve → shown), password page (wrong/right password), create from template, autosave, publish, share; on Plus: virtual gift create → share → reveal; voice page with text-to-speech unavailable. Recording in the browser wasn't exercised (no microphone in the test browser) |
+| Mobile | Moments (list, templates, form-based editor, settings, publish/share, responses), Gifts, Voice greetings (record, play, share file), Create tab, Home, contact links | 🟡 | Typecheck and Metro bundles; **not run on a device**. The mobile editor has no live preview (it opens a private preview link in the browser) and gift reveal times are set on the web |
+| Data | Export and deletion | ✅ | Export adds `celebrations.json` and celebration media (no password hashes or link slugs); account deletion removes the files; unused photos are purged after a day |
+
 ## Later phases (not started)
 
 | Phase | Scope |
 | --- | --- |
-| 6 | Moments (surprise pages), gifts, invitations, voice greetings |
-| Billing | Razorpay / Play / App Store subscriptions (Plus ₹49/month, ₹499/year) |
+| 7 | Monetisation: Razorpay, Play / App Store billing (Plus ₹49/month, ₹499/year), billing dashboard, premium templates |
+| 8 | Time capsules, collaborative celebrations (Together), rituals, relationship recaps, Life Replay, memory books |
+| 9 | Production readiness: security and Vault review, device testing, monitoring, deployment |
 
 ## Known limitations
 
@@ -183,14 +204,15 @@ device or an app store yet. See [Known limitations](#known-limitations).
   is therefore unverified.
 - **Local dev database:** `apps/api/lluvia-dev.db` is never migrated. Delete it after pulling a
   schema change (it holds fictional demo data only).
-- **No real messaging, AI or embedding provider has been used.** Gemini (text and embeddings), Groq, Resend, Meta WhatsApp and Expo push
+- **No real messaging, AI, embedding or text-to-speech provider has been used.** Gemini (text and embeddings), Groq, Google Cloud TTS, Resend, Meta WhatsApp and Expo push
   are written to their documented APIs and tested with mocks; development uses clearly labelled
   stand-ins (sample text, a rule-based assistant, word-matching search, a local email outbox, simulated
   WhatsApp). Nothing claims a real send or real AI. Muse and Journal AI prompts have not been tested
   against a real model, including for prompt injection.
 - **Reminders need the worker running.** Locally that's `pnpm dev:worker`; in production a scheduler must
   call the tick endpoint. Cloud Scheduler / Cloud Tasks are not set up.
-- **No rate limiting** on the API yet. Add it at the edge (Cloud Armor / API gateway) or in the app
+- **Rate limiting covers only the public surprise-page endpoints** (password attempts, messages, counts), using the
+  connection address — behind a proxy that needs revisiting. There's no "report this page" flow yet. Elsewhere there is **no rate limiting** on the API yet. Add it at the edge (Cloud Armor / API gateway) or in the app
   before public launch.
 - **No global search or quick-create** in the web header. They were left out rather than shipped
   as non-functional controls.

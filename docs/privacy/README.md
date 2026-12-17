@@ -3,7 +3,7 @@
 The user-facing policy is `apps/web/app/privacy/page.tsx`, a **draft** not yet reviewed by
 counsel. This page records the engineering commitments the code must keep.
 
-## What is stored (Phases 1–5)
+## What is stored (Phases 1–6)
 
 | Data | Where | Notes |
 | --- | --- | --- |
@@ -118,6 +118,25 @@ Everything above is removed on sign-out, and the phone's Journal privacy screen 
 - **Journal AI** needs the global setting *and* a per-entry opt-in, both off by default. Turning the
   global setting off deletes every diary search index for the account; turning an entry's opt-in off
   deletes that entry's index. Sealed letters are never read by AI.
+
+## Celebration rules (Phase 6)
+
+- **Public pages show only what the owner put on them.** Choosing a person for a page or gift never puts
+  their contact details on it; memories and greetings are copied in only when the owner picks them.
+- **Links are private, not secret-proof.** Anyone with a link can open it (plus the password, if set).
+  Links can be replaced (the old one stops working), pages unpublished, and pages and gifts can expire.
+  Public pages are never indexed. Link previews say only "A surprise for you" unless the owner changes it.
+- **Visitors aren't tracked.** No cookies or IP addresses are stored. Rate limiting uses a salted hash of
+  the address in short-lived counters. Counts are anonymous daily totals, off by default, disclosed on
+  the page, and skipped for browsers that send Global Privacy Control or Do Not Track. A gift's "opened"
+  flag is disclosed on the gift page and also skipped under GPC/DNT.
+- **Visitor messages wait for approval;** RSVPs are seen only by the owner. Owners can delete either.
+- **Quiz and treasure-hunt answers are part of the page** and the editor says they aren't secret.
+- **Microphone use for candles** is optional, needs the browser's permission, is analysed locally and
+  never recorded; a button always works instead.
+- **Voice:** no voice cloning. Music uploads need the owner to confirm they may share it.
+- **No money.** Virtual gifts are animations; LLUVIA doesn't sell, buy or deliver gifts.
+- **Export** includes `celebrations.json` and the photos and audio (password hashes and link slugs are left out).
 
 ## Intelligence rules (Phase 5)
 

@@ -10,6 +10,7 @@ import { FormError } from "@/components/auth/AuthShell";
 import { ConfirmDialog } from "@/components/circle/ConfirmDialog";
 import { ContactForm, buildPayload, draftFromContact } from "@/components/circle/ContactForm";
 import { OccasionEditor } from "@/components/circle/OccasionEditor";
+import { ContactCelebrations } from "@/components/gifts/ContactCelebrations";
 import { ContactMemories } from "@/components/memories/ContactMemories";
 import { Icons } from "@/components/icons";
 import { api } from "@/lib/api";
@@ -217,6 +218,7 @@ function ContactProfile() {
         <div className="space-y-6">
           <Occasions contact={c} />
           <ContactMemories contact={c} />
+          <ContactCelebrations contact={c} />
           <Card title="What they love">
             {prefs.length === 0 ? (
               <p className="text-sm text-muted-rose">Nothing noted yet. Add interests, favourite foods or gift ideas from <button type="button" className="text-metallic-crimson underline" onClick={startEditing}>Edit</button>.</p>

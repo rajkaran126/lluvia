@@ -162,3 +162,32 @@ body {
   content: attr(data-placeholder); float: left; height: 0; pointer-events: none; color: rgba(121, 81, 94, 0.55);
 }
 .lluvia-prose .ProseMirror-selectednode figure { outline: 2px solid var(--lluvia-crimson); outline-offset: 2px; }
+
+/* ---- Moments (surprise pages): themes and celebration effects. Effects are decorative (aria-hidden) and
+   are replaced by a still frame when the visitor prefers reduced motion. ---- */
+.moment-rose { --m-bg: linear-gradient(160deg, #FFF5F7 0%, #FCE4EC 100%); --m-surface: rgba(255,255,255,0.88); --m-text: #4A0D24; --m-muted: #79515E; --m-accent: #A4133C; --m-on-accent: #FFFFFF; --m-line: rgba(121,81,94,0.22); }
+.moment-midnight { --m-bg: linear-gradient(160deg, #1E0A14 0%, #3A0D22 100%); --m-surface: rgba(255,245,247,0.08); --m-text: #FFF5F7; --m-muted: #E9C7D1; --m-accent: #F2B8C6; --m-on-accent: #3A0D22; --m-line: rgba(255,245,247,0.22); }
+.moment-pearl { --m-bg: linear-gradient(160deg, #FFFDF9 0%, #F5EFE6 100%); --m-surface: rgba(255,255,255,0.92); --m-text: #2B2B2B; --m-muted: #6B5B5F; --m-accent: #8D1236; --m-on-accent: #FFFFFF; --m-line: rgba(43,43,43,0.15); }
+.moment-gold { --m-bg: linear-gradient(160deg, #FFF8EC 0%, #F3E2C0 100%); --m-surface: rgba(255,255,255,0.85); --m-text: #4A3110; --m-muted: #6E5530; --m-accent: #7A4E0E; --m-on-accent: #FFFFFF; --m-line: rgba(74,49,16,0.2); }
+.moment-page { background: var(--m-bg); color: var(--m-text); }
+.moment-surface { background: var(--m-surface); border: 1px solid var(--m-line); }
+.moment-btn { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; border-radius: 999px; padding: .65rem 1.4rem; font-weight: 500; background: var(--m-accent); color: var(--m-on-accent); }
+.moment-btn:disabled { opacity: .6; cursor: not-allowed; }
+.moment-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; min-height: 44px; border-radius: 999px; padding: .6rem 1.3rem; font-weight: 500; border: 1px solid var(--m-accent); color: var(--m-text); }
+.moment-input { width: 100%; border-radius: .5rem; border: 1px solid var(--m-line); background: rgba(255,255,255,.95); color: #2B2B2B; padding: .65rem .9rem; }
+.moment-page :focus-visible { outline: 3px solid var(--m-accent); outline-offset: 2px; }
+
+@keyframes moment-fall { 0% { transform: translateY(-10vh) rotate(0deg); opacity: 0; } 10% { opacity: 1; } 100% { transform: translateY(105vh) rotate(540deg); opacity: 0; } }
+.moment-effect { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 40; }
+.moment-piece { position: absolute; top: 0; animation: moment-fall 3.2s ease-in forwards; }
+@keyframes moment-flicker { 0%, 100% { transform: scaleY(1) rotate(-2deg); } 50% { transform: scaleY(1.15) rotate(2deg); } }
+.moment-flame { transform-origin: 50% 100%; animation: moment-flicker .9s ease-in-out infinite; }
+@keyframes moment-lid { to { transform: translateY(-46px) rotate(-14deg); } }
+.moment-lid-open { animation: moment-lid .7s cubic-bezier(.3,1.4,.6,1) forwards; }
+@keyframes moment-pop { from { transform: scale(.85); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+.moment-pop { animation: moment-pop .5s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .moment-effect { display: none; }
+  .moment-flame { animation: none; }
+  .moment-lid-open { animation: none; transform: translateY(-46px) rotate(-14deg); }
+}

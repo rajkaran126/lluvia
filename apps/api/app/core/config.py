@@ -38,6 +38,11 @@ class Settings(BaseSettings):
     # only) a labelled word-hashing stand-in. "none" turns semantic search off.
     embedding_provider: str = "auto"
     gemini_embedding_model: str = "gemini-embedding-001"
+    # Voice greetings (spec §22.2): Google Cloud Text-to-Speech with an API key restricted to that API.
+    # Empty -> text-to-speech is reported as unavailable (there is no simulated speech). Recording and
+    # uploading audio work without it.
+    google_tts_api_key: str = ""
+    tts_timeout_seconds: float = 20.0
 
     # Email (Resend). Without a key, development writes messages to DEV_OUTBOX_DIR and marks them simulated.
     resend_api_key: str = ""

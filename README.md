@@ -3,14 +3,15 @@
 A private personal-life, relationship and celebration ecosystem: journal, people you love, the
 occasions that matter, and beautiful ways to celebrate them. Not a social network.
 
-> **Status: Phases 1–5 of the build plan.** Accounts, the dashboard, settings, the shared design
+> **Status: Phases 1–6 of the build plan.** Accounts, the dashboard, settings, the shared design
 > system, **My Circle** (contacts, groups, imports with duplicate preview, merging), occasions, the
 > calendar, **My Journal** (offline-first diary with photos, voice notes, moods, letters, the
 > client-side encrypted Private Vault and export), **Wishes** (AI greetings, card studio), **Flow**
 > (reminders and scheduled sends, notifications) and **LLUVIA intelligence** (Memories, Muse, Journal
-> AI, search by meaning, writing style) are built on web and mobile. **No real AI, embedding or
-> messaging provider has been called yet**: development uses clearly labelled stand-ins. Moments,
-> gifts and billing are later phases. The mobile app has not yet been run on a device. See
+> AI, search by meaning, writing style) and **celebrations** (surprise websites, voice greetings, virtual
+> gifts, gift ideas and history) are built on web and mobile. **No real AI, embedding or
+> messaging or text-to-speech provider has been called yet**: development uses clearly labelled
+> stand-ins. Billing and time capsules are later phases. The mobile app has not yet been run on a device. See
 > [STATUS.md](STATUS.md) for the exact, item-by-item state.
 
 ## Repository layout

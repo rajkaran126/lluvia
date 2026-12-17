@@ -9,6 +9,17 @@ export const keys = {
   intelligenceStatus: ["intelligence", "status"] as const,
   memories: (q: MemoryListQuery) => ["intelligence", "memories", q] as const,
   memorySearch: (q: string) => ["intelligence", "memory-search", q] as const,
+  celebrations: ["celebrations"] as const,
+  momentsStatus: ["celebrations", "moments-status"] as const,
+  momentTemplates: ["celebrations", "moment-templates"] as const,
+  moments: (contactId?: string) => ["celebrations", "moments", contactId ?? ""] as const,
+  moment: (id: string) => ["celebrations", "moment", id] as const,
+  contributions: (id: string) => ["celebrations", "contributions", id] as const,
+  voiceStatus: ["celebrations", "voice-status"] as const,
+  voiceClips: ["celebrations", "voice"] as const,
+  giftStatus: ["celebrations", "gift-status"] as const,
+  gifts: ["celebrations", "gifts"] as const,
+  giftIdeas: (status?: string) => ["celebrations", "gift-ideas", status ?? ""] as const,
   muse: ["muse"] as const,
   museConversations: ["muse", "conversations"] as const,
   museConversation: (id: string) => ["muse", "conversation", id] as const,
@@ -141,4 +152,28 @@ export const useMuseConversation = (id: string | null) =>
 /** Memories, reflections or AI usage changed. */
 export function invalidateIntelligence(qc: QueryClient) {
   return qc.invalidateQueries({ queryKey: keys.intelligence });
+}
+
+// --- Phase 6: Moments, voice greetings, gifts ---------------------------------------------------
+export const useMomentsStatus = () => useQuery({ queryKey: keys.momentsStatus, queryFn: api.moments.status });
+export const useMomentTemplates = () => useQuery({ queryKey: keys.momentTemplates, queryFn: api.moments.templates });
+export const useMoments = (contactId?: string) =>
+  useQuery({ queryKey: keys.moments(contactId), queryFn: () => api.moments.list(contactId) });
+export const useMoment = (id: string | undefined) =>
+  useQuery({ queryKey: keys.moment(id ?? ""), queryFn: () => api.moments.get(id!), enabled: Boolean(id) });
+export const useContributions = (id: string | undefined) =>
+  useQuery({ queryKey: keys.contributions(id ?? ""), queryFn: () => api.moments.contributions(id!), enabled: Boolean(id) });
+export const useVoiceStatus = () => useQuery({ queryKey: keys.voiceStatus, queryFn: api.voice.status });
+export const useVoiceClips = (enabled = true) =>
+  useQuery({ queryKey: keys.voiceClips, queryFn: () => api.voice.list(), enabled });
+export const useGiftStatus = () => useQuery({ queryKey: keys.giftStatus, queryFn: api.gifts.status });
+export const useGifts = () => useQuery({ queryKey: keys.gifts, queryFn: () => api.gifts.list() });
+export const useGiftIdeas = (status?: "idea" | "given") =>
+  useQuery({ queryKey: keys.giftIdeas(status), queryFn: () => api.gifts.ideas({ status }) });
+
+export function invalidateCelebrations(qc: QueryClient) {
+  return Promise.all([
+    qc.invalidateQueries({ queryKey: keys.celebrations }),
+    qc.invalidateQueries({ queryKey: keys.entitlements }),
+  ]);
 }

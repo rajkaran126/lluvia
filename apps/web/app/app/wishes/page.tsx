@@ -199,6 +199,7 @@ function WishesHome() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           {ai.data?.available && <AIUsageMeter usage={ai.data.usage} />}
+          <Link href="/app/wishes/voice" className="btn-secondary"><Icons.chat className="h-4 w-4" />Voice greetings</Link>
           <Link href="/app/wishes/cards/new" className="btn-secondary"><Icons.image className="h-4 w-4" />Design a card</Link>
           <Link href="/app/wishes/new" className="btn-primary"><Icons.plus className="h-4 w-4" />Write a greeting</Link>
         </div>

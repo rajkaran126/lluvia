@@ -290,4 +290,65 @@ const fr = await one("select limits, features from public.subscription_plans whe
 ok(pl.limits.memories === 2000 && pl.features.muse === true && pl.features.advanced_memory === true, "Plus: 2,000 memories, Muse, advanced memory");
 ok(fr.limits.memories === 100 && fr.features.muse === false && fr.limits.ai_assist_per_month === 0, "Free: 100 memories, no Muse");
 
+// ---- Phase 6: Moments, voice greetings, digital gifts -----------------------
+const pageId = (await one(`insert into public.surprise_pages (owner_id, contact_id, title, template_key, doc, status, public_slug)
+  values ($1, $2, 'Birthday', 'birthday-classic', '{"version":1,"components":[]}', 'published', 'abcdefghijklmnop1234') returning id`,
+  [demo, demoContact])).id;
+await db.query(`insert into public.surprise_contributions (page_id, owner_id, component_id, kind, name, message, status)
+  values ($1, $2, 'c1', 'wall', 'Asha', 'Happy birthday!', 'pending')`, [pageId, demo]);
+await db.query(`insert into public.surprise_events (page_id, owner_id, day, kind, count) values ($1, $2, current_date, 'view', 3)`, [pageId, demo]);
+const assetId = (await one(`insert into public.media_assets (owner_id, kind, mime_type, size_bytes, storage_path, duration_ms)
+  values ($1, 'audio', 'audio/mpeg', 100, 'x/y', 1200) returning id`, [demo])).id;
+const clipId = (await one(`insert into public.voice_greetings (owner_id, source, title, asset_id) values ($1, 'recording', 'Hi', $2) returning id`,
+  [demo, assetId])).id;
+const giftId = (await one(`insert into public.digital_gifts (owner_id, kind, style, recipient_name, sender_name, voice_greeting_id)
+  values ($1, 'flowers', 'roses', 'Asha', 'Me', $2) returning id`, [demo, clipId])).id;
+await db.query(`insert into public.gift_ideas (owner_id, contact_id, title, status, source, digital_gift_id)
+  values ($1, $2, 'Flowers', 'given', 'digital_gift', $3)`, [demo, demoContact, giftId]);
+await db.query(`insert into public.rate_limit_buckets (key, window_start, count) values ('k', now(), 1)`);
+for (const t of ["surprise_pages", "surprise_contributions", "surprise_events", "voice_greetings", "digital_gifts", "gift_ideas"]) {
+  ok(await as(other, async () => (await one(`select count(*)::int n from public.${t}`)).n) === 0, `RLS: other user sees none of demo's ${t}`);
+  ok(await as(demo, async () => (await one(`select count(*)::int n from public.${t}`)).n) >= 1, `RLS: demo sees own ${t}`);
+}
+ok(await as(demo, async () => (await one("select count(*)::int n from public.rate_limit_buckets")).n) === 0,
+  "RLS: rate-limit counters are API-only");
+ok(await as(other, async () => (await one("select count(*)::int n from public.surprise_pages where public_slug = 'abcdefghijklmnop1234'")).n) === 0,
+  "RLS: a published page isn't readable from the database by others (public pages are served by the API)");
+ok(await as(demo, () => throws(() => db.query(`update public.surprise_pages set status = 'draft'`))) ||
+  await as(demo, async () => !(await db.query(`update public.surprise_pages set status = 'draft'`)).affectedRows),
+  "RLS: clients cannot publish or change pages directly");
+ok(await throws(() => db.query(`insert into public.surprise_pages (owner_id, title, template_key, doc, public_slug)
+  values ($1, 'x', 't', '{}', 'short')`, [demo])), "public links are long random slugs");
+ok(await throws(() => db.query(`insert into public.surprise_pages (owner_id, title, template_key, doc, theme)
+  values ($1, 'x', 't', '{}', 'neon')`, [demo])), "themes are a fixed list");
+ok(await throws(() => db.query(`insert into public.surprise_pages (owner_id, title, template_key, doc, unlock_at, expires_at)
+  values ($1, 'x', 't', '{}', now() + interval '2 days', now() + interval '1 day')`, [demo])), "a page must open before it expires");
+ok(await throws(() => db.query(`insert into public.surprise_contributions (page_id, owner_id, component_id, kind, name, status)
+  values ($1, $2, 'c', 'rsvp', 'A', 'received')`, [pageId, demo])), "an RSVP needs an answer");
+ok(await throws(() => db.query(`insert into public.voice_greetings (owner_id, kind, source, title) values ($1, 'music', 'upload', 'Song')`, [demo])),
+  "music needs the owner to confirm they may share it");
+ok(await throws(() => db.query(`insert into public.gift_ideas (owner_id, title, url) values ($1, 'x', 'http://example.com')`, [demo])),
+  "gift idea links must be https");
+ok(await throws(() => db.query(`insert into public.digital_gifts (owner_id, kind, style, recipient_name, sender_name)
+  values ($1, 'cash', 'x', 'A', 'B')`, [demo])), "digital gifts are virtual kinds only (no money)");
+ok(await throws(() => db.query(`insert into public.media_assets (owner_id, kind, mime_type, size_bytes, storage_path)
+  values ($1, 'video', 'video/mp4', 1, 'x')`, [demo])), "media kinds are a fixed list");
+await db.query(`insert into public.ai_actions (owner_id, kind, summary, payload) values ($1, 'create_surprise_page', 'Draft', '{}')`, [demo]);
+ok(true, "Muse can propose a surprise page draft");
+const pv = await one("select version from public.surprise_pages where id = $1", [pageId]);
+await db.query("update public.surprise_pages set title = 'Birthday!' where id = $1", [pageId]);
+ok((await one("select version from public.surprise_pages where id = $1", [pageId])).version === pv.version + 1, "surprise pages are versioned");
+await db.query("delete from public.voice_greetings where id = $1", [clipId]);
+ok((await one("select voice_greeting_id from public.digital_gifts where id = $1", [giftId])).voice_greeting_id === null,
+  "deleting a recording leaves the gift (without audio)");
+await db.query("delete from public.surprise_pages where id = $1", [pageId]);
+ok((await one("select count(*)::int n from public.surprise_contributions where page_id = $1", [pageId])).n === 0,
+  "deleting a page deletes its messages and RSVPs");
+const pl6 = await one("select limits, features from public.subscription_plans where code = 'plus'");
+const fr6 = await one("select limits, features from public.subscription_plans where code = 'free'");
+ok(fr6.limits.surprise_pages_per_month === 1 && pl6.limits.surprise_pages_per_month === 10, "surprise pages: Free 1, Plus 10 a month");
+ok(fr6.features.virtual_gifts === false && pl6.features.virtual_gifts === true && pl6.features.voice_greetings === true
+  && fr6.features.premium_templates === false, "virtual gifts, voice greetings and premium templates are Plus");
+ok(fr6.limits.voice_tts_per_month === 0 && pl6.limits.voice_tts_per_month === 30, "text-to-speech: Plus 30 a month");
+
 console.log(process.exitCode ? "\nDatabase checks FAILED." : "\nAll database checks passed.");

@@ -16,7 +16,8 @@ import {
 import { theme } from "@/lib/theme";
 import { routeForLink } from "@/lib/wishes";
 
-const EXAMPLES = ["What birthdays are coming up?", "Draft a birthday greeting for Rohit", "Remind me to call Amma tomorrow at 6pm"];
+const EXAMPLES = ["What birthdays are coming up?", "Draft a birthday greeting for Rohit", "Remind me to call Amma tomorrow at 6pm",
+  "Gift ideas for Kabir"];
 const STATE: Record<MuseAction["status"], string> = {
   proposed: "Waiting for your approval", executed: "Done", rejected: "Dismissed", failed: "Couldn't be done", expired: "Expired",
 };

@@ -19,6 +19,8 @@ import {
 
 const EXAMPLES = [
   "What birthdays are coming up this month?",
+  "Gift ideas for Kabir",
+  "Make a birthday surprise for Meera",
   "Draft a birthday greeting for Rohit",
   "Remind me to call Amma tomorrow at 6pm",
   "What do I know about Kabir?",

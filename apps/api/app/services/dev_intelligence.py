@@ -187,7 +187,7 @@ def _proposal_reply(ctx: dict) -> dict:
 
 HELP = ("Development assistant (not AI). I understand a few patterns: “What birthdays are coming up?”, “Draft a "
         "birthday greeting for Asha”, “Remind me to call Mum tomorrow at 6pm”, “What do I know about Rohan?”, "
-        "“Remember that Meera loves jasmine tea”, “What's scheduled?”, “Search my diary for beach”. With a real AI "
+        "“Remember that Meera loves jasmine tea”, “What's scheduled?”, “Search my diary for beach”, “Gift ideas for Kabir”, “Make a birthday surprise for Meera”. With a real AI "
         "provider configured, Muse understands free-form requests.")
 
 
@@ -222,6 +222,41 @@ def muse(ctx: dict) -> dict:  # noqa: C901 — a flat list of patterns is cleare
                 "contact_id": c["contact_id"] if c else None, "category": guess_category(fact),
                 "title": title[:1].upper() + title[1:], "body": fact}}]}
         return _proposal_reply(ctx)
+
+    if re.search(r"\b(surprise|website|surprise page)\b", low) and re.search(r"\b(make|create|build|start)\b", low):
+        who = _person(text)
+        if who and not _done(ctx, "search_contacts"):
+            return {"reply": "", "tool_calls": [{"name": "search_contacts", "args": {"query": who}}]}
+        if not _done(ctx, "create_surprise_page"):
+            c = _first_contact(ctx)
+            key = next((k for word, k in (("anniversary", "anniversary-classic"), ("invitation", "invitation"),
+                                          ("invite", "invitation"), ("thank", "appreciation-classic"),
+                                          ("graduat", "graduation-classic"), ("wedding", "wedding-classic"))
+                        if word in low), "birthday-classic")
+            args = {"template_key": key}
+            if c:
+                args["contact_id"] = c["contact_id"]
+            elif who:
+                args["recipient_name"] = who
+            return {"reply": "", "tool_calls": [{"name": "create_surprise_page", "args": args}]}
+        return _proposal_reply(ctx)
+
+    if re.search(r"\bgifts?\b", low):
+        who = _person(text)
+        if who and not _done(ctx, "search_contacts"):
+            return {"reply": "", "tool_calls": [{"name": "search_contacts", "args": {"query": who}}]}
+        if not _done(ctx, "suggest_gifts"):
+            c = _first_contact(ctx)
+            occ = next((o for o in ("birthday", "anniversary", "wedding", "festival", "graduation") if o in low), None)
+            args = {"occasion": occ} if occ else {}
+            if c:
+                args["contact_id"] = c["contact_id"]
+            return {"reply": "", "tool_calls": [{"name": "suggest_gifts", "args": args}]}
+        ideas = _results(ctx, "suggest_gifts")[0]["result"].get("ideas") or []
+        if not ideas:
+            return {"reply": "I couldn't find ideas for that."}
+        return {"reply": "Some ideas from LLUVIA's list:\n" + "\n".join(f"• {i['title']} — {i['why']}" for i in ideas)
+                         + "\nLLUVIA can't buy gifts; you can make a virtual gift in Gifts."}
 
     if re.search(r"\b(draft|write|compose)\b.*\b(greeting|message|wish|wishes|note)\b", low):
         who = _person(text)
@@ -299,7 +334,15 @@ def muse(ctx: dict) -> dict:  # noqa: C901 — a flat list of patterns is cleare
             return {"reply": res.get("note") or "I don't have any memories I'm allowed to use for that."}
         return {"reply": "Here's what you've saved:\n" + "\n".join(f"• {m['title']}" for m in ms)}
 
-    if re.search(r"\b(website|voice|gift|invitation|time capsule|together|life replay)\b", low):
-        return {"reply": "That part of LLUVIA isn't available yet. I can help with greetings, reminders, memories "
-                         "and occasions."}
+    if re.search(r"\b(time capsule|together|life replay)\b", low):
+        return {"reply": "That part of LLUVIA isn't available yet. I can help with greetings, reminders, memories, "
+                         "gift ideas, surprise pages and occasions."}
     return {"reply": HELP}
+
+
+def gift_ideas(ctx: dict) -> dict:
+    """Development stand-in for gift recommendations: LLUVIA's fixed catalogue matched to the allowed interests."""
+    from app.services import gift_catalog
+    ideas = gift_catalog.suggest(ctx.get("occasion"), ctx.get("budget"), list(ctx.get("interests") or []),
+                                 {g.lower() for g in ctx.get("given") or []}, limit=5)
+    return {"ideas": [{"title": i.title, "why": i.why, "price_band": i.band} for i in ideas]}

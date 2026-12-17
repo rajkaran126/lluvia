@@ -10,9 +10,12 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models import (
-    Base, Contact, ContactGroup, ContactGroupMember, ContactSourceLink, Journal, JournalEntry, Memory, MoodRecord,
-    Occasion, Profile, RecurrenceRule, Subscription, UserPreferences,
+    Base, Contact, ContactGroup, ContactGroupMember, ContactSourceLink, GiftIdea, Journal, JournalEntry, Memory,
+    MoodRecord, Occasion, Profile, RecurrenceRule, Subscription, SurprisePage, UserPreferences, utcnow,
 )
+from app.services.moment_templates import BY_KEY as MOMENT_TEMPLATES
+from app.services.moment_templates import instantiate
+from app.services.moments_doc import published, validate_doc
 from app.services import journal_doc
 from app.services.plans import ensure_plans
 
@@ -69,11 +72,13 @@ async def seed_demo(session: AsyncSession, today: date | None = None) -> None:
                                 "steel tumbler.", "favourite_activity"),
                 "Kabir Rao (Demo)": ("First code review together (Demo)", "He spent an hour explaining why naming "
                                      "matters. I still use his checklist.", "conversation")}
+    by_name: dict[str, Contact] = {}
     for name, rel, kind, title, in_days, years, phones, emails in people:
         contact = Contact(owner_id=DEMO_USER_ID, display_name=name, first_name=name.split()[0],
                           relationship_type=rel, phones=phones, emails=emails)
         session.add(contact)
         await session.flush()
+        by_name[name] = contact
         session.add(ContactSourceLink(contact_id=contact.id, source="manual"))
         if rel == "family":
             session.add(ContactGroupMember(group_id=family.id, contact_id=contact.id))
@@ -84,6 +89,24 @@ async def seed_demo(session: AsyncSession, today: date | None = None) -> None:
             m_title, m_body, m_cat = memories[name]
             session.add(Memory(owner_id=DEMO_USER_ID, contact_id=contact.id, title=m_title, body=m_body,
                                category=m_cat))
+
+    # Sample surprise websites (Demo): one published at a fixed demo link, one draft invitation. Seeded pages don't
+    # use the month's allowance. Sample gift records for Gifts.
+    rohit = by_name["Rohit Sharma (Demo)"]
+    doc = validate_doc(instantiate(MOMENT_TEMPLATES["birthday-classic"], "Rohit", "Demo"))
+    session.add(SurprisePage(owner_id=DEMO_USER_ID, contact_id=rohit.id, title="Rohit's birthday surprise (Demo)",
+                             template_key="birthday-classic", theme="rose", doc=doc.model_dump(mode="json"),
+                             published_doc=published(doc).model_dump(mode="json"), status="published",
+                             public_slug="demo-rohit-birthday-surprise", published_at=utcnow(),
+                             share_title="A birthday surprise (Demo)"))
+    inv = validate_doc(instantiate(MOMENT_TEMPLATES["invitation"], "", "Demo"))
+    session.add(SurprisePage(owner_id=DEMO_USER_ID, title="Housewarming invitation (Demo)", template_key="invitation",
+                             theme="pearl", doc=inv.model_dump(mode="json")))
+    session.add(GiftIdea(owner_id=DEMO_USER_ID, contact_id=by_name["Kabir Rao (Demo)"].id,
+                         title="A book on software design (Demo)", price_band="500_2000", occasion="birthday"))
+    session.add(GiftIdea(owner_id=DEMO_USER_ID, contact_id=by_name["Amma (Demo)"].id,
+                         title="A steel coffee filter set (Demo)", price_band="under_500", status="given",
+                         given_on=today - timedelta(days=200), occasion="birthday"))
 
     journal = Journal(owner_id=DEMO_USER_ID, name="My Journal", is_default=True)
     session.add(journal)

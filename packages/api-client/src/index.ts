@@ -1,4 +1,32 @@
 import type {
+  Contribution,
+  UsageMeter,
+  DigitalGift,
+  DigitalGiftIn,
+  DigitalGiftUpdate,
+  GiftIdea,
+  GiftIdeaIn,
+  GiftIdeaUpdate,
+  GiftRecommendIn,
+  GiftRecommendOut,
+  GiftStatus,
+  GiftSuggestion,
+  Moment,
+  MomentAsset,
+  MomentCreate,
+  MomentEventKind,
+  MomentStats,
+  MomentsStatus,
+  MomentSummary,
+  MomentTemplate,
+  MomentUpdate,
+  PriceBand,
+  PublicContributionIn,
+  PublicGift,
+  PublicMoment,
+  VoiceClip,
+  VoiceStatus,
+  VoiceTTSIn,
   ApiErrorBody,
   Attachment,
   BulkActionName,
@@ -149,9 +177,9 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
   const root = baseUrl.replace(/\/+$/, "");
 
   async function send(method: string, path: string, body?: unknown, idempotencyKey?: string,
-                      accept = "application/json"): Promise<Response> {
+                      accept = "application/json", extra?: Record<string, string>): Promise<Response> {
     const token = await getAccessToken();
-    const headers: Record<string, string> = { Accept: accept };
+    const headers: Record<string, string> = { Accept: accept, ...extra };
     const isForm = typeof FormData !== "undefined" && body instanceof FormData;
     if (body !== undefined && !isForm) headers["Content-Type"] = "application/json";
     if (token) headers.Authorization = `Bearer ${token}`;
@@ -185,8 +213,9 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
     return res;
   }
 
-  async function request<T>(method: string, path: string, body?: unknown, idempotencyKey?: string): Promise<T> {
-    const res = await send(method, path, body, idempotencyKey);
+  async function request<T>(method: string, path: string, body?: unknown, idempotencyKey?: string,
+                            extra?: Record<string, string>): Promise<T> {
+    const res = await send(method, path, body, idempotencyKey, "application/json", extra);
     if (res.status === 204) return undefined as T;
     const text = await res.text();
     return (text ? JSON.parse(text) : undefined) as T;
@@ -427,8 +456,85 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
       approve: (actionId: string) => request<MuseAction>("POST", `/muse/actions/${id(actionId)}/approve`),
       reject: (actionId: string) => request<MuseAction>("POST", `/muse/actions/${id(actionId)}/reject`),
     },
+    moments: {
+      status: () => request<MomentsStatus>("GET", "/moments/status"),
+      templates: () => request<MomentTemplate[]>("GET", "/moments/templates"),
+      list: (contactId?: string) => request<MomentSummary[]>("GET", `/moments${queryString({ contact_id: contactId })}`),
+      get: (pageId: string) => request<Moment>("GET", `/moments/${id(pageId)}`),
+      create: (body: MomentCreate) => request<Moment>("POST", "/moments", body),
+      update: (pageId: string, patch: MomentUpdate) => request<Moment>("PATCH", `/moments/${id(pageId)}`, patch),
+      /** `null` removes the password. Any change signs out everyone who unlocked the page. */
+      setPassword: (pageId: string, password: string | null) =>
+        request<Moment>("POST", `/moments/${id(pageId)}/password`, { password }),
+      publish: (pageId: string) =>
+        request<{ moment: Moment; usage: UsageMeter }>("POST", `/moments/${id(pageId)}/publish`),
+      unpublish: (pageId: string) => request<Moment>("POST", `/moments/${id(pageId)}/unpublish`),
+      /** Replaces the public link; the old one stops working. */
+      revokeLink: (pageId: string) => request<Moment>("POST", `/moments/${id(pageId)}/revoke-link`),
+      previewLink: (pageId: string) =>
+        request<{ url: string; expires_at: string | null }>("POST", `/moments/${id(pageId)}/preview-link`),
+      remove: (pageId: string) => request<void>("DELETE", `/moments/${id(pageId)}`),
+      contributions: (pageId: string, kind?: "wall" | "rsvp") =>
+        request<Contribution[]>("GET", `/moments/${id(pageId)}/contributions${queryString({ kind })}`),
+      moderate: (contributionId: string, status: "approved" | "hidden") =>
+        request<Contribution>("PATCH", `/moments/contributions/${id(contributionId)}`, { status }),
+      removeContribution: (contributionId: string) =>
+        request<void>("DELETE", `/moments/contributions/${id(contributionId)}`),
+      stats: (pageId: string) => request<MomentStats>("GET", `/moments/${id(pageId)}/stats`),
+      /** `form` must contain a `file` field. Photos are re-encoded on the server (location data removed). */
+      uploadPhoto: (form: FormData) => request<MomentAsset>("POST", "/moments/photos", form),
+      removePhoto: (assetId: string) => request<void>("DELETE", `/moments/photos/${id(assetId)}`),
+    },
+    voice: {
+      status: () => request<VoiceStatus>("GET", "/voice/status"),
+      list: (kind?: "voice" | "music") => request<VoiceClip[]>("GET", `/voice${queryString({ kind })}`),
+      get: (clipId: string) => request<VoiceClip>("GET", `/voice/${id(clipId)}`),
+      tts: (body: VoiceTTSIn, idempotencyKey: string) => request<VoiceClip>("POST", "/voice/tts", body, idempotencyKey),
+      /** `form`: file, title, kind (voice|music), source (upload|recording), duration_ms?, rights_confirmed?. */
+      upload: (form: FormData) => request<VoiceClip>("POST", "/voice/upload", form),
+      update: (clipId: string, patch: { version: number; title?: string; contact_id?: string | null; greeting_id?: string | null }) =>
+        request<VoiceClip>("PATCH", `/voice/${id(clipId)}`, patch),
+      remove: (clipId: string) => request<void>("DELETE", `/voice/${id(clipId)}`),
+    },
+    gifts: {
+      status: () => request<GiftStatus>("GET", "/gifts/status"),
+      list: (contactId?: string) => request<DigitalGift[]>("GET", `/gifts/digital${queryString({ contact_id: contactId })}`),
+      get: (giftId: string) => request<DigitalGift>("GET", `/gifts/digital/${id(giftId)}`),
+      create: (body: DigitalGiftIn) => request<DigitalGift>("POST", "/gifts/digital", body),
+      update: (giftId: string, patch: DigitalGiftUpdate) =>
+        request<DigitalGift>("PATCH", `/gifts/digital/${id(giftId)}`, patch),
+      /** Makes the reveal link (you share it yourself) and records the gift in history. */
+      share: (giftId: string) => request<DigitalGift>("POST", `/gifts/digital/${id(giftId)}/share`),
+      unshare: (giftId: string) => request<DigitalGift>("POST", `/gifts/digital/${id(giftId)}/unshare`),
+      remind: (giftId: string, day: string, at: string) =>
+        request<{ job_id: string; next_run_at: string }>("POST", `/gifts/digital/${id(giftId)}/reminder`, { day, at }),
+      remove: (giftId: string) => request<void>("DELETE", `/gifts/digital/${id(giftId)}`),
+      ideas: (q: { status?: "idea" | "given"; contact_id?: string } = {}) =>
+        request<GiftIdea[]>("GET", `/gifts/ideas${queryString(q as Query)}`),
+      createIdea: (body: GiftIdeaIn) => request<GiftIdea>("POST", "/gifts/ideas", body),
+      updateIdea: (ideaId: string, patch: GiftIdeaUpdate) => request<GiftIdea>("PATCH", `/gifts/ideas/${id(ideaId)}`, patch),
+      removeIdea: (ideaId: string) => request<void>("DELETE", `/gifts/ideas/${id(ideaId)}`),
+      suggestions: (q: { occasion?: string; budget?: PriceBand; contact_id?: string; use_interests?: boolean } = {}) =>
+        request<{ items: GiftSuggestion[]; used_interests: string[] }>("GET", `/gifts/suggestions${queryString(q as Query)}`),
+      recommend: (body: GiftRecommendIn) => request<GiftRecommendOut>("POST", "/gifts/recommendations", body),
+    },
     /** Signed-link pages for people who aren't LLUVIA users (no sign-in). */
     public: {
+      moment: (slug: string, accessToken?: string | null) =>
+        request<PublicMoment>("GET", `/public/s/${id(slug)}`, undefined, undefined,
+          accessToken ? { "X-Moment-Access": accessToken } : undefined),
+      momentMeta: (slug: string) => request<{ title: string; description: string }>("GET", `/public/s/${id(slug)}/meta`),
+      unlockMoment: (slug: string, password: string) =>
+        request<{ access_token: string }>("POST", `/public/s/${id(slug)}/unlock`, { password }),
+      momentEvent: (slug: string, kind: MomentEventKind, accessToken?: string | null) =>
+        request<void>("POST", `/public/s/${id(slug)}/events`, { kind }, undefined,
+          accessToken ? { "X-Moment-Access": accessToken } : undefined),
+      contribute: (slug: string, body: PublicContributionIn, accessToken?: string | null) =>
+        request<{ status: "pending" | "received"; message: string }>("POST", `/public/s/${id(slug)}/contributions`, body,
+          undefined, accessToken ? { "X-Moment-Access": accessToken } : undefined),
+      momentPreview: (token: string) => request<PublicMoment>("GET", `/public/moments/preview${queryString({ t: token })}`),
+      gift: (slug: string) => request<PublicGift>("GET", `/public/g/${id(slug)}`),
+      giftOpened: (slug: string) => request<void>("POST", `/public/g/${id(slug)}/opened`),
       unsubscribeInfo: (token: string) => request<Unsubscribe>("GET", `/public/unsubscribe${queryString({ t: token })}`),
       unsubscribe: (token: string) => request<Unsubscribe>("POST", "/public/unsubscribe", { token }),
       consent: (token: string) => request<PublicConsent>("GET", `/public/consents/${id(token)}`),

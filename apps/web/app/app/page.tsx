@@ -92,6 +92,10 @@ const CREATE_TILES: { icon: IconName; title: string; body: string; href: string 
   { icon: "moments", title: "LLUVIA Moments", body: "Interactive surprises", href: "/app/moments" },
   { icon: "muse", title: "LLUVIA Muse", body: "Your AI companion", href: "/app/muse" },
   { icon: "memories", title: "LLUVIA Memories", body: "Preserve your moments", href: "/app/memories" },
+  { icon: "gifts", title: "LLUVIA Gifts", body: "Virtual gifts and ideas", href: "/app/gifts" },
+  { icon: "cake", title: "Invitations", body: "Invite with an RSVP", href: "/app/moments/create?template=invitation" },
+  { icon: "chat", title: "Voice greetings", body: "Say it out loud", href: "/app/wishes/voice" },
+  { icon: "image", title: "Greeting cards", body: "Design a card", href: "/app/wishes/cards/new" },
 ];
 
 function Skeleton() {

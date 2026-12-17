@@ -24,8 +24,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
 from app.models import (
-    AIAction, AIConversation, AIMessage, Contact, Greeting, JournalEntry, Memory, MemorySource, Occasion, Profile,
-    ScheduledJob, UserPreferences, utcnow,
+    AIAction, AIConversation, AIMessage, Contact, ContactPreferences, GiftIdea, Greeting, JournalEntry, Memory,
+    MemorySource, Occasion, Profile, ScheduledJob, SurprisePage, UserPreferences, utcnow,
 )
 from app.services import ai, journal_doc
 from app.services import journal_ai as jai
@@ -34,7 +34,12 @@ from app.services.flow import ACTIVE_STATUSES, MAX_ACTIVE_JOBS, compute_next_run
 from app.services.greetings import SYSTEM_PROMPT as GREETING_SYSTEM
 from app.services.greetings import add_version, clean_text, generation_prompt, recipient_for
 from app.services.intelligence import contact_context, memories_allowed, style_block, writing_style
+from app.services import gift_catalog
 from app.services.journal import ensure_default_journal
+from app.services.moment_templates import BY_KEY as MOMENT_TEMPLATE_KEYS
+from app.services.moment_templates import TEMPLATES as MOMENT_TEMPLATES
+from app.services.moment_templates import instantiate as instantiate_template
+from app.services.moments_doc import validate_doc as validate_moment
 from app.services.occasions import next_for
 from app.services.usage import charge, has_feature, refund
 
@@ -45,8 +50,7 @@ RESULT_CHARS = 4000
 PROPOSAL_TTL = timedelta(days=7)
 GREETING_LIMIT_MESSAGE = "You've used this month's AI greetings."
 
-UNAVAILABLE = ("surprise websites, voice greetings, digital gifts, invitations, time capsules, Together spaces and "
-               "Life Replay")
+UNAVAILABLE = "time capsules, Together spaces, Life Replay and sending real (paid) gifts"
 
 
 # ---------------------------------------------------------------------------
@@ -121,6 +125,19 @@ class SaveMemory(_Args):
     happened_on: date | None = None
 
 
+class SuggestGifts(_Args):
+    contact_id: uuid.UUID | None = None
+    occasion: str | None = Field(default=None, max_length=40)
+    budget: Literal["under_500", "500_2000", "2000_5000", "over_5000"] | None = None
+
+
+class CreateSurprisePage(_Args):
+    template_key: str = Field(max_length=40)
+    contact_id: uuid.UUID | None = None
+    recipient_name: str | None = Field(default=None, max_length=60)
+    title: str | None = Field(default=None, max_length=80)
+
+
 class CreateJournalEntry(_Args):
     title: str | None = Field(default=None, max_length=200)
     text: str = Field(min_length=1, max_length=8000)
@@ -130,10 +147,12 @@ class CreateJournalEntry(_Args):
 READ_TOOLS: dict[str, type[_Args]] = {
     "search_contacts": SearchContacts, "get_contact": GetContact, "search_memories": SearchMemories,
     "search_occasions": SearchOccasions, "search_journal": SearchJournal, "list_scheduled": ListScheduled,
+    "suggest_gifts": SuggestGifts,
 }
 ACTION_TOOLS: dict[str, type[_Args]] = {
     "create_reminder": CreateReminder, "greeting_reminder": GreetingReminder, "cancel_scheduled": CancelScheduled,
     "save_memory": SaveMemory, "create_journal_entry": CreateJournalEntry,
+    "create_surprise_page": CreateSurprisePage,
 }
 
 TOOL_DOCS = """Read tools (run immediately):
@@ -143,6 +162,8 @@ TOOL_DOCS = """Read tools (run immediately):
 - search_occasions {days (1-366), contact_id?}: upcoming birthdays, anniversaries and other occasions.
 - search_journal {query}: diary entries they authorised for AI (may be unavailable).
 - list_scheduled {}: upcoming reminders and scheduled greetings.
+- suggest_gifts {contact_id?, occasion?, budget? (under_500|500_2000|2000_5000|over_5000)}: gift ideas from LLUVIA's
+  list, matched to interests they allowed AI to use. Ideas only — LLUVIA can't buy or send paid gifts.
 Draft tool (runs immediately, nothing is sent; uses their AI greeting allowance):
 - draft_greeting {contact_id?, recipient_name?, occasion, custom_occasion?, tone?, notes?}: saves a draft in Wishes.
 Proposals (NOT done until the person approves them in the app):
@@ -150,7 +171,9 @@ Proposals (NOT done until the person approves them in the app):
 - greeting_reminder {greeting_id, date, time}: a reminder to send a saved greeting themselves.
 - cancel_scheduled {job_id}
 - save_memory {contact_id?, category, title, body, happened_on?}: only things the person told you in this chat.
-- create_journal_entry {title?, text, entry_date?}"""
+- create_journal_entry {title?, text, entry_date?}
+- create_surprise_page {template_key, contact_id?, recipient_name?, title?}: a draft surprise website (not published).
+  Templates: """ + ", ".join(f"{t.key} ({t.name}{', Plus' if t.premium else ''})" for t in MOMENT_TEMPLATES)
 
 SYSTEM = (
     "You are Muse, the assistant inside LLUVIA, a private app for remembering the people someone loves, their "
@@ -300,7 +323,25 @@ async def t_list_scheduled(session, profile, a: ListScheduled, today: date) -> d
                            "managed_by_occasion": j.kind == "occasion_reminder"} for j in rows]}
 
 
-READ_IMPL = {"search_contacts": t_search_contacts, "get_contact": t_get_contact, "search_memories": t_search_memories,
+async def t_suggest_gifts(session, profile, a: SuggestGifts, today: date) -> dict:
+    interests: list[str] = []
+    given: set[str] = set()
+    if a.contact_id:
+        c = await _owned_contact(session, profile.id, a.contact_id)
+        if c.ai_context_allowed:
+            p = await session.get(ContactPreferences, c.id)
+            allowed = set(p.ai_allowed_fields or []) if p else set()
+            for f in ("interests", "hobbies", "gift_preferences"):
+                if f in allowed:
+                    interests += list(getattr(p, f) or [])
+        given = {t.lower() for t in (await session.scalars(select(GiftIdea.title).where(
+            GiftIdea.owner_id == profile.id, GiftIdea.contact_id == c.id, GiftIdea.status == "given"))).all()}
+    ideas = gift_catalog.suggest(a.occasion, a.budget, interests, given, limit=6)
+    return {"ideas": [{"title": i.title, "why": i.why, "price_band": i.band} for i in ideas],
+            "note": "Ideas only. LLUVIA can't buy or send paid gifts; it can make a virtual gift in Gifts."}
+
+
+READ_IMPL = {"suggest_gifts": t_suggest_gifts, "search_contacts": t_search_contacts, "get_contact": t_get_contact, "search_memories": t_search_memories,
              "search_occasions": t_search_occasions, "search_journal": t_search_journal,
              "list_scheduled": t_list_scheduled}
 
@@ -376,6 +417,15 @@ async def _describe(session, profile, name: str, a: _Args, today: date) -> str:
         return f"Save a memory{' about ' + _name(c) if c else ''}: {a.title}"
     if name == "create_journal_entry":
         return f"Add a diary entry{': ' + a.title if a.title else ''} ({len(a.text.split())} words)"
+    if name == "create_surprise_page":
+        t = MOMENT_TEMPLATE_KEYS.get(a.template_key)
+        if t is None:
+            raise ToolError("That template doesn't exist.")
+        if t.premium and not await has_feature(session, profile.id, "premium_templates"):
+            raise ToolError("That template is part of LLUVIA Plus.")
+        c = await _owned_contact(session, profile.id, a.contact_id)
+        who = (a.recipient_name or (_name(c) if c else "")).strip()
+        return f"Start a surprise page draft: {t.name}{' for ' + who if who else ''} (not published)"
     raise ToolError("Unknown action.")
 
 
@@ -441,6 +491,21 @@ async def execute_action(session: AsyncSession, profile: Profile, action: AIActi
         session.add(e)
         await session.flush()
         return {"entry_id": str(e.id), "link": f"/app/journal?entry={e.id}"}
+    if name == "create_surprise_page":
+        count = await session.scalar(select(func.count()).select_from(SurprisePage).where(
+            SurprisePage.owner_id == profile.id, SurprisePage.deleted_at.is_(None))) or 0
+        if count >= 200:
+            raise ToolError("You can keep up to 200 surprise pages.")
+        t = MOMENT_TEMPLATE_KEYS[a.template_key]
+        c = await _owned_contact(session, profile.id, a.contact_id)
+        recipient = (a.recipient_name or ((c.first_name or _name(c)) if c else "")).strip()[:60]
+        doc = validate_moment(instantiate_template(t, recipient, (profile.display_name or "").split(" ")[0]))
+        title = (a.title or "").strip() or (f"{t.name} for {recipient}" if recipient else t.name)
+        page = SurprisePage(owner_id=profile.id, contact_id=c.id if c else None, title=title[:80], template_key=t.key,
+                            theme=t.theme, doc=doc.model_dump(mode="json"))
+        session.add(page)
+        await session.flush()
+        return {"page_id": str(page.id), "link": f"/app/moments/{page.id}/editor"}
     raise ToolError("Unknown action.")
 
 

@@ -25,10 +25,12 @@ from app.models import (
     Journal, JournalAttachment, JournalCategory, JournalEntry, MediaAsset, MoodRecord, Notification, Occasion, Profile,
     JournalReflection, Memory, MemorySource, RecipientConsent, ScheduledJob, Subscription, Template, UserDevice,
     UserPreferences, VaultKey, WritingProfile, utcnow,
+    DigitalGift, GiftIdea, SurpriseContribution, SurpriseEvent, SurprisePage, VoiceGreeting,
 )
 from app.services import journal_doc
 from app.services.journal import is_sealed
 from app.services.media import CARD_BUCKET, get_media_store
+from app.services.moments import CELEBRATION_BUCKET
 
 EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif", "image/heic": "heic",
        "audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/m4a": "m4a", "audio/x-m4a": "m4a",
@@ -215,6 +217,7 @@ async def build_account_export(session: AsyncSession, profile: Profile) -> Any:
         store = get_media_store(CARD_BUCKET)
         card_images = []
         for a in (await session.scalars(select(MediaAsset).where(MediaAsset.owner_id == owner,
+                                                                 MediaAsset.kind == "card_image",
                                                                  MediaAsset.deleted_at.is_(None)))).all():
             data = await store.get(a.storage_path)
             name = f"card-images/{a.id}.{EXT.get(a.mime_type, 'bin')}" if data is not None else None
@@ -247,6 +250,30 @@ async def build_account_export(session: AsyncSession, profile: Profile) -> Any:
             "journal_reflections": await rows(JournalReflection, JournalReflection.owner_id == owner),
         }
         zf.writestr("intelligence.json", json.dumps(intelligence, ensure_ascii=False, indent=2))
+
+        # Moments, voice greetings and gifts (Phase 6). Password hashes and link slugs are left out.
+        cstore = get_media_store(CELEBRATION_BUCKET)
+        celebration_media = []
+        for a in (await session.scalars(select(MediaAsset).where(
+                MediaAsset.owner_id == owner, MediaAsset.kind.in_(("celebration_image", "audio")),
+                MediaAsset.deleted_at.is_(None)))).all():
+            data = await cstore.get(a.storage_path)
+            ext = EXT.get(a.mime_type, "bin")
+            name = f"celebration-media/{a.id}.{ext}" if data is not None else None
+            if data is not None:
+                zf.writestr(name, data)
+            celebration_media.append({**_row(a, skip=("owner_id", "storage_path")), "file": name})
+        celebrations = {
+            "surprise_pages": await rows(SurprisePage, SurprisePage.owner_id == owner,
+                                         skip=("owner_id", "password_hash", "public_slug")),
+            "surprise_messages_and_rsvps": await rows(SurpriseContribution, SurpriseContribution.owner_id == owner),
+            "surprise_counts": await rows(SurpriseEvent, SurpriseEvent.owner_id == owner),
+            "voice_greetings": await rows(VoiceGreeting, VoiceGreeting.owner_id == owner),
+            "digital_gifts": await rows(DigitalGift, DigitalGift.owner_id == owner, skip=("owner_id", "public_slug")),
+            "gift_ideas_and_history": await rows(GiftIdea, GiftIdea.owner_id == owner),
+            "media": celebration_media,
+        }
+        zf.writestr("celebrations.json", json.dumps(celebrations, ensure_ascii=False, indent=2, default=str))
         await _write_journal(zf, session, owner, None, include_media=True, include_sealed=True)
         zf.writestr("README.txt", README.format(
             when=utcnow().strftime("%Y-%m-%d %H:%M UTC"),
@@ -255,6 +282,9 @@ async def build_account_export(session: AsyncSession, profile: Profile) -> Any:
                   "  wishes.json     greetings, versions, templates, cards, schedules, deliveries, notifications\n"
                   "  intelligence.json  memories (and where they came from), writing-style examples, Muse\n"
                   "                  conversations and suggestions, saved diary reflections\n"
+                  "  celebrations.json  surprise pages (drafts and published), messages and RSVPs you received,\n"
+                  "                  voice greetings, virtual gifts, gift ideas and history; files are in\n"
+                  "                  celebration-media/\n"
                   "\nLetters to your future self are included here even if still sealed.\n"))
     buf.seek(0)
     return buf

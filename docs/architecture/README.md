@@ -107,6 +107,19 @@ reads directly (for example Supabase Realtime) only ever sees its own rows.
 | Muse | `services/muse.py`: a JSON tool protocol (`{"reply", "tool_calls"}`, validated with pydantic), at most 4 steps and 3 calls per step. Read tools (occasions, contacts, memories, scheduled items, diary search within Journal AI rules) run immediately. Anything that changes data (reminders, cancelling a scheduled item, saving a memory, creating a diary entry) becomes an `ai_actions` proposal that runs only when the person approves it, re-validated at that moment, and expires after 7 days. Muse never sends messages. Each turn charges the `ai_assist` allowance once and refunds it if the turn fails. |
 | Dev stand-ins | `services/dev_intelligence.py` answers journal, memory-proposal, starter and Muse tasks with fixed rules when no AI provider is configured, labelled "Development assistant (not AI)". |
 
+## Moments, voice greetings and gifts (Phase 6)
+
+| Concern | How it works |
+| --- | --- |
+| Surprise pages | `surprise_pages` hold a draft `doc` and a separate `published_doc`, both validated by `services/moments_doc.py`: a list of 17 known section types with bounded plain-text fields (no HTML, markdown or scripts), photo and audio references that must belong to the owner, and unique section IDs. Hidden sections are stripped when publishing; `publish_problems` blocks publishing a half-finished page. Templates (`services/moment_templates.py`) are starting documents; 4 are Plus. The month's allowance (`surprise_pages` meter) is charged once per page, on first publish. |
+| Public pages | Served only by the API under `/public/s/{slug}` (web route `/s/[slug]`). Order of checks: unknown/unpublished → 404; expired → 410; before `unlock_at` → "locked" (no content); password set → "password" until a signed 24-hour access token (bound to the password version) is presented. Responses carry only the published document, signed URLs for exactly the media it references, and approved wall messages; `X-Robots-Tag: noindex` and `no-store`. A private 30-minute signed preview link shows the draft. |
+| Visitor input | Message-wall posts and RSVPs (`surprise_contributions`) are rate limited per salted hash of the client address (`rate_limit_buckets`, pruned hourly), capped per page, filtered by a honeypot, and wall posts are held until the owner approves them. RSVPs are never shown publicly. |
+| Counts | `surprise_events` are anonymous daily totals, recorded only when the owner turns counts on and the browser doesn't send Global Privacy Control or Do Not Track. |
+| Media | `media_assets` kinds `celebration_image` (re-encoded, metadata removed) and `audio`, in the private `celebration-media` bucket, with a per-plan count limit. Unused celebration photos are purged a day after upload. |
+| Voice | `services/voice.py`: Google Cloud Text-to-Speech REST with a server-side key; the person picks language, female/male and speed (no cloning). Charged per synthesis (`voice_tts` meter) and refunded on failure. Recordings (MediaRecorder on web, expo-audio on mobile) and uploads are checked by type, size and magic bytes. |
+| Gifts | `digital_gifts` are virtual (flowers, gift box, greeting gift) with a revocable `/g/{slug}` reveal link, optional reveal time and an "opened" flag (skipped under GPC/DNT). `gift_ideas` is one table for wishlists and history. Suggestions come from a fixed catalogue (`services/gift_catalog.py`, no AI); Plus recommendations use the same permission-layered context as greetings and skip gifts already given. No payments, merchants or orders. |
+| Muse | New read tool `suggest_gifts` and proposal `create_surprise_page` (a draft, created only on approval, never published). |
+
 ## Errors
 
 Every API error has the shape `{"error": {"code", "message", "details"}}`. The client maps network

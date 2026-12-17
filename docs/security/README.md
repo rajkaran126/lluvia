@@ -113,6 +113,18 @@ credentials mode is off.
 - Card photo uploads: JPEG/PNG/WebP only, re-encoded (metadata stripped), per-plan count limit;
   a card may only reference its owner's images.
 
+## Public celebration pages (Phase 6)
+
+- Pages are a structured, validated document rendered as text — no user HTML or scripts. Map links must be
+  `https://` and open with `rel="noopener noreferrer nofollow"`.
+- Public slugs are 128-bit random; replacing a link invalidates the old slug and all access tokens.
+  Page passwords are hashed with scrypt; unlock attempts are limited to 8 per 15 minutes per page and client.
+  Access and preview tokens are HMAC-signed with `LINK_SIGNING_SECRET`, expire, and are bound to the page
+  (and the password version).
+- Visitor writes are limited to 5 per hour per page and client, capped at 500 per page, and screened by a
+  honeypot. Signed media URLs are issued only for media the published document references.
+- Responses are `noindex` and `no-store`.
+
 ## AI and prompt safety (Phase 5)
 
 - Everything passed to a model (diary text, memories, notes, style examples, tool results) is wrapped
@@ -133,5 +145,7 @@ credentials mode is off.
 - Security headers / CSP on the web app beyond Next.js defaults.
 - Dependency and container scanning in CI.
 - A real penetration test or Supabase security advisor run against a live project.
+- Abuse reporting for public surprise pages (there is no "report this page" flow yet) and a review of the
+  rate limiter behind a proxy (it uses the connection address; `X-Forwarded-For` isn't trusted).
 - Adversarial (prompt-injection) testing of Muse and Journal AI against a real model. The safeguards
   above are tested with the development stand-in and mocked providers only.

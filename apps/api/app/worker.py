@@ -127,7 +127,7 @@ async def purge_orphan_card_images(session: AsyncSession, now: datetime) -> int:
     """Card images no card or saved template uses any more, a day after upload (so a card being edited
     keeps images that are uploaded before it's saved)."""
     candidates = (await session.scalars(select(MediaAsset).where(
-        MediaAsset.created_at < now - timedelta(days=1)).limit(500))).all()
+        MediaAsset.kind == "card_image", MediaAsset.created_at < now - timedelta(days=1)).limit(500))).all()
     if not candidates:
         return 0
     owners = {a.owner_id for a in candidates}
@@ -170,6 +170,46 @@ async def expire_muse_proposals(session: AsyncSession, now: datetime) -> int:
     return res.rowcount or 0
 
 
+async def purge_orphan_celebration_images(session: AsyncSession, now: datetime) -> int:
+    """Celebration photos that no surprise page (draft or published) or gift uses, a day after upload."""
+    from app.models import DigitalGift, SurprisePage
+    from app.services.moments import CELEBRATION_BUCKET
+    from app.services.moments_doc import MomentDoc, photo_ids
+    candidates = (await session.scalars(select(MediaAsset).where(
+        MediaAsset.kind == "celebration_image", MediaAsset.deleted_at.is_(None),
+        MediaAsset.created_at < now - timedelta(days=1)).limit(500))).all()
+    if not candidates:
+        return 0
+    owners = {a.owner_id for a in candidates}
+    used: set = set()
+    for doc, pub in (await session.execute(select(SurprisePage.doc, SurprisePage.published_doc).where(
+            SurprisePage.owner_id.in_(owners), SurprisePage.deleted_at.is_(None)))).all():
+        for d in (doc, pub):
+            if d is None:
+                continue
+            try:
+                used |= photo_ids(MomentDoc.model_validate(d))
+            except Exception:  # an unreadable document: keep everything for this pass
+                return 0
+    used |= set((await session.scalars(select(DigitalGift.photo_asset_id).where(
+        DigitalGift.owner_id.in_(owners), DigitalGift.deleted_at.is_(None),
+        DigitalGift.photo_asset_id.is_not(None)))).all())
+    orphans = [a for a in candidates if a.id not in used]
+    if orphans:
+        await get_media_store(CELEBRATION_BUCKET).delete([a.storage_path for a in orphans])
+        for a in orphans:
+            await session.delete(a)
+    await session.commit()
+    return len(orphans)
+
+
+async def prune_rate_limits(session: AsyncSession, now: datetime) -> int:
+    from app.services.moments import prune_rate_limits as prune
+    n = await prune(session, now)
+    await session.commit()
+    return n
+
+
 JOBS: tuple[Job, ...] = (
     Job("flow_dispatch", interval_seconds=30, run=flow_dispatch),
     Job("reconcile_occasion_reminders", interval_seconds=10 * 60, run=reconcile_occasion_reminders),
@@ -180,6 +220,8 @@ JOBS: tuple[Job, ...] = (
     Job("purge_deleted_journal_records", interval_seconds=6 * 60 * 60, run=purge_deleted_journal_records),
     Job("index_for_search", interval_seconds=5 * 60, run=index_for_search),
     Job("expire_muse_proposals", interval_seconds=60 * 60, run=expire_muse_proposals),
+    Job("purge_orphan_celebration_images", interval_seconds=6 * 60 * 60, run=purge_orphan_celebration_images),
+    Job("prune_rate_limits", interval_seconds=60 * 60, run=prune_rate_limits),
 )
 
 
