@@ -14,12 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.errors import ApiError
 from app.models import (
     PREFERENCE_FIELDS, AuditLog, Contact, ContactDuplicateDismissal, ContactGroupMember, ContactPreferences,
-    ContactSourceLink, Occasion, Profile, SubscriptionPlan, utcnow,
+    ContactSourceLink, Occasion, Profile, utcnow,
 )
 from app.schemas.circle import (
     ContactDetailOut, ContactOut, ContactPreferencesIO, ImportCandidate, OccasionOut, PartialDate,
 )
-from app.services.accounts import get_live_subscription
 from app.services.occasions import UNKNOWN_YEAR, next_for
 from app.services.phones import clean_phone, default_region, dedupe, normalise_email, phone_match_key
 
@@ -30,9 +29,9 @@ OCCASION_TITLES = {"birthday": "{name}'s Birthday", "anniversary": "{name}'s Ann
 # Plan limits (shared by manual creation and every import path — spec §29)
 # ---------------------------------------------------------------------------
 async def contact_usage(session: AsyncSession, owner_id: uuid.UUID) -> tuple[int, int]:
-    subscription = await get_live_subscription(session, owner_id)
-    plan = await session.get(SubscriptionPlan, subscription.plan_code if subscription else "free")
-    limit = int(plan.limits["contacts"]) if plan else 25
+    from app.services.effective_plan import effective_plan
+    plan = await effective_plan(session, owner_id)
+    limit = int(plan.limits.get("contacts", 25))
     used = await session.scalar(
         select(func.count()).select_from(Contact).where(Contact.owner_id == owner_id, Contact.deleted_at.is_(None))
     ) or 0

@@ -66,7 +66,7 @@ export default function CircleScreen() {
           <SecondaryButton label="Import from Phone Contacts" onPress={() => router.push("/import-contacts")} />
         )}
       </View>
-      {full && <Banner tone="info" text="Your Circle is full on this plan. Delete someone you no longer need, or upgrade from the web app to add more." />}
+      {full && <Banner tone="info" text="Your Circle is full on this plan. Delete someone you no longer need, or see Plan & billing in your Profile." />}
       <View style={styles.search}>
         <Ionicons name="search" size={18} color={theme.colors.mutedRose} />
         <TextInput value={search} onChangeText={setSearch} placeholder="Search names, emails, numbers" accessibilityLabel="Search your Circle"

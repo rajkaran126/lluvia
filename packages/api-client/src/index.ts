@@ -1,4 +1,8 @@
 import type {
+  BillingPayment,
+  BillingReceipt,
+  BillingStatus,
+  CheckoutOut,
   Contribution,
   UsageMeter,
   DigitalGift,
@@ -517,6 +521,25 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
       suggestions: (q: { occasion?: string; budget?: PriceBand; contact_id?: string; use_interests?: boolean } = {}) =>
         request<{ items: GiftSuggestion[]; used_interests: string[] }>("GET", `/gifts/suggestions${queryString(q as Query)}`),
       recommend: (body: GiftRecommendIn) => request<GiftRecommendOut>("POST", "/gifts/recommendations", body),
+    },
+    billing: {
+      status: () => request<BillingStatus>("GET", "/billing/status"),
+      /** Starts a web checkout. Nothing is granted until the payment is verified on the server. */
+      checkout: (interval: "month" | "year") => request<CheckoutOut>("POST", "/billing/checkout", { interval }),
+      verifyRazorpay: (body: { checkout_id: string; razorpay_payment_id: string; razorpay_subscription_id: string;
+        razorpay_signature: string }) => request<BillingStatus>("POST", "/billing/razorpay/verify", body),
+      /** Development only (simulated, no money moves). */
+      devComplete: (checkoutId: string, outcome: "success" | "failure" = "success") =>
+        request<BillingStatus>("POST", "/billing/dev/complete", { checkout_id: checkoutId, outcome }),
+      devEvent: (event: "renewal" | "renewal_failed" | "expire") => request<BillingStatus>("POST", "/billing/dev/event", { event }),
+      cancel: () => request<BillingStatus>("POST", "/billing/cancel"),
+      sync: () => request<BillingStatus>("POST", "/billing/sync"),
+      verifyGooglePlay: (productId: string, purchaseToken: string) =>
+        request<BillingStatus>("POST", "/billing/google-play/verify", { product_id: productId, purchase_token: purchaseToken }),
+      verifyAppStore: (signedTransaction: string) =>
+        request<BillingStatus>("POST", "/billing/app-store/verify", { signed_transaction: signedTransaction }),
+      payments: () => request<BillingPayment[]>("GET", "/billing/payments"),
+      receipt: (paymentId: string) => request<BillingReceipt>("GET", `/billing/payments/${id(paymentId)}/receipt`),
     },
     /** Signed-link pages for people who aren't LLUVIA users (no sign-in). */
     public: {

@@ -204,6 +204,9 @@ export interface Template {
   body: string | null;
   card_doc: CardDoc | null;
   is_own: boolean;
+  /** LLUVIA Plus template; content is withheld (`locked`) when the account doesn\'t have Plus. */
+  premium?: boolean;
+  locked?: boolean;
 }
 
 export interface TemplateCreate {

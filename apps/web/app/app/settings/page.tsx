@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -427,9 +429,9 @@ function PlanSection() {
         <li className="rounded-lg bg-soft-blush/60 p-3">Surprise pages: {e.surprise_pages_this_month.used} / {e.surprise_pages_this_month.limit}</li>
         <li className="rounded-lg bg-soft-blush/60 p-3">Journal files: {formatBytes(e.journal_storage_bytes.used)} / {formatBytes(e.journal_storage_bytes.limit)}</li>
       </ul>
-      {e.plan === "free" && (
-        <p className="text-sm text-muted-rose">Upgrading to Plus (₹49/month) arrives with payments in a later release.</p>
-      )}
+      <Link href="/app/settings/billing" className="btn-secondary !px-4 !py-2 text-sm">
+        {e.plan === "free" ? "Upgrade, usage & billing" : "Manage plan, usage & billing"}
+      </Link>
     </div>
   );
 }

@@ -15,7 +15,8 @@ from app.schemas.wishes import CardAssetOut, CardCreate, CardOut, CardSummary, C
 from app.services.card_doc import asset_ids, validate_doc
 from app.services.circle import bump, conflict
 from app.services.media import CARD_BUCKET, PHOTO_TYPES, get_media_store, process_photo
-from app.services.usage import plan_for
+from app.services import template_catalog
+from app.services.usage import has_feature, plan_for
 
 router = APIRouter(tags=["cards"])
 MAX_CARD_IMAGE_BYTES = 15 * 1024 * 1024
@@ -79,6 +80,8 @@ async def create_card(body: CardCreate, request: Request, profile: Profile = Dep
     doc = validate_doc(body.doc)
     await _check_assets(session, profile.id, asset_ids(doc))
     await _check_greeting(session, profile.id, body.greeting_id)
+    if body.template_ref in template_catalog.PREMIUM_IDS and not await has_feature(session, profile.id, "premium_templates"):
+        raise ApiError(403, "plan_required", "This template is part of LLUVIA Plus.")
     count = await session.scalar(select(func.count()).select_from(Card).where(
         Card.owner_id == profile.id, Card.deleted_at.is_(None)))
     if (count or 0) >= 500:

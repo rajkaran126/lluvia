@@ -1,6 +1,6 @@
 # LLUVIA — implementation status
 
-Last updated: 2026-12-17 · Build phase: **6 (Celebration experiences: Moments, voice greetings, gifts)**
+Last updated: 2026-12-18 · Build phase: **7 (Monetisation: billing, entitlements, premium templates)**
 
 Legend:
 - ✅ **Done**: built and verified as described in the notes column.
@@ -163,7 +163,7 @@ device or an app store yet. See [Known limitations](#known-limitations).
 | Muse | Chat with tools, proposals that need approval, 7-day expiry, conversation history | 🔌 | Plus, `ai_assist` allowance (Plus 300/month, refunded on failure). Read tools run directly; changes (reminders, cancelling a scheduled item, saving a memory, a diary entry) wait for approval and are re-validated. Never sends messages. **Without a provider, Muse is a rule-based stand-in that recognises a few phrasings and says so on screen.** Tool use with a real model is untested |
 | Privacy | Permissions, revocation, export | ✅ | Revoking AI access deletes search indexes; the account export adds `intelligence.json` (no vectors). Tested |
 | Web | Memories, Muse, Reflect (period reflections, saved reflections, diary search), entry AI panel, "keep as a memory", contact memories and starters, Settings → AI & memories, composer "what was used" | 🟡 | Typecheck and production build pass. Checked in the browser in demo mode: Memories, Reflect and Muse plan gates, the Journal → Reflect links, and (with the demo temporarily on Plus) a Muse turn that proposed a reminder awaiting approval, labelled as the development stand-in. **Approving from the browser, the entry AI panel and settings were not clicked through this time**; they are covered by API tests |
-| Mobile | Memories (list, search, add/edit, keep from an entry), Muse chat with approvals, contact memories, profile switch, composer "what was used" | 🟡 | Typecheck and Android/iOS Metro bundles pass; **not run on a device**. `expo-doctor` now flags 8 Expo packages as behind newer SDK 58 patch/minor releases (dependencies unchanged in this phase; not upgraded). Journal AI tasks, Reflect and writing style are web-only for now (the app says where to find them) |
+| Mobile | Memories (list, search, add/edit, keep from an entry), Muse chat with approvals, contact memories, profile switch, composer "what was used" | 🟡 | Typecheck and Android/iOS Metro bundles pass; **not run on a device**. `expo-doctor` now flags 8 Expo packages as behind newer SDK 58 patch/minor releases (not upgraded; still the same 8 packages after adding expo-iap in Phase 7). Journal AI tasks, Reflect and writing style are web-only for now (the app says where to find them) |
 
 ## Phase 6 — Celebration experiences
 
@@ -185,11 +185,28 @@ device or an app store yet. See [Known limitations](#known-limitations).
 | Mobile | Moments (list, templates, form-based editor, settings, publish/share, responses), Gifts, Voice greetings (record, play, share file), Create tab, Home, contact links | 🟡 | Typecheck and Metro bundles; **not run on a device**. The mobile editor has no live preview (it opens a private preview link in the browser) and gift reveal times are set on the web |
 | Data | Export and deletion | ✅ | Export adds `celebrations.json` and celebration media (no password hashes or link slugs); account deletion removes the files; unused photos are purged after a day |
 
+## Phase 7 — Monetisation
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Data | Migration `20261217000002_billing.sql` | ✅ | `payments`, `billing_checkouts`, grace/simulated columns on `subscriptions`, a `billing` notification kind. `pnpm db:check` passes (148), incl. clients can't record payments or grant themselves Plus, payments recorded once, history outlives the subscription row |
+| API | Tests | ✅ | 183 API tests in total; 14 for billing |
+| Entitlements | Centralised Free/Plus entitlements with per-account grants | ✅ | One resolver (`effective_plan`) for every limit and feature, contact imports included; time-limited grants override plan limits/features. Monthly meters reset on the 1st |
+| Usage | Usage tracking and dashboard | ✅ | AI greetings, AI assistance, surprise pages, automated sends, text-to-speech (monthly); people, memories, celebration media, card images, diary storage (totals). Over-limit items are listed and stay readable, editable, exportable and deletable |
+| Web | Razorpay subscriptions (₹49/month, ₹499/year) | 🔌 | Checkout via Razorpay Checkout; Plus granted only after the signature is checked *and* Razorpay reports the subscription active; signed, de-duplicated webhooks for charges, failures, cancellation and completion; cancel at period end; refresh status. **Never run against Razorpay** (tested with mocked API calls). Without keys, development shows a clearly simulated checkout (no money moves) with renew/fail/end controls |
+| Android | Google Play Billing | 🔌 | `expo-iap` 6.7.3 in the app (subscribe, restore, manage in Play); server verification with the Play Developer API (service account), account binding, acknowledgement, RTDN webhook. **No Play Console product or service account has been set up; never run on a device** (needs a store/dev build, not Expo Go — the app says so) |
+| iOS | App Store (StoreKit 2) | 🔌 | `expo-iap` in the app; server verifies signed transactions and Server Notifications V2 up to Apple Root CA - G3 (tested with a generated certificate chain), account binding via `appAccountToken`, refunds end Plus. **No App Store Connect product set up; never run on a device** |
+| Lifecycle | Renewal, failed payments, grace, cancellation, restoration, cross-platform sync | ✅ | Failed renewal → 7-day grace (configurable) with an in-app notification → Free. Cancelled → Plus until the period ends. Store purchases restored with "Restore purchases". One live Plus per account across stores (a second is refused). Downgrade keeps all data |
+| History | Billing history, receipts | ✅ | Every charge, failure and refund; printable receipts with receipt numbers (payment receipts, **not GST tax invoices**). Included in the account export |
+| Templates | Premium templates | ✅ | 4 Plus greeting templates and 4 Plus card templates (plus 4 Plus surprise-page templates from Phase 6); locked for Free (content withheld, API refuses) |
+| Web | Plan & billing page, receipt page, upgrade links | ✅ | Checked in the browser in demo mode: simulated upgrade → Plus with updated allowances → failed renewal → grace notice → receipt → end → "Plus has ended" notification |
+| Mobile | Plan & billing screen (store purchase, restore, manage, usage, history) | 🟡 | Typecheck and Metro bundles. **Not run on a device**; store purchasing needs a development/store build |
+| Gift orders | Real-money gifting (`gift_orders`) | ⬜ | Deliberately not built: stays disabled until commercial agreements and provider integrations exist (spec §27) |
+
 ## Later phases (not started)
 
 | Phase | Scope |
 | --- | --- |
-| 7 | Monetisation: Razorpay, Play / App Store billing (Plus ₹49/month, ₹499/year), billing dashboard, premium templates |
 | 8 | Time capsules, collaborative celebrations (Together), rituals, relationship recaps, Life Replay, memory books |
 | 9 | Production readiness: security and Vault review, device testing, monitoring, deployment |
 
@@ -228,4 +245,7 @@ device or an app store yet. See [Known limitations](#known-limitations).
   Expo SDK 58's documented APIs and type-check and bundle, but haven't run on hardware.
 - **Logo** is a faithful vector redraw, not the designer's master file.
 - **Legal pages** are drafts.
-- **Payments** are not integrated; nobody can upgrade to Plus yet, and the UI says so.
+- **No real payment has been taken.** Razorpay, Google Play and App Store billing are written to their documented
+  APIs and tested with mocks and generated certificates. Before launch: create the plans/products, run
+  sandbox purchases end to end, confirm GST invoicing requirements (receipts here are not tax invoices), and
+  review store policies for the regions you sell in.

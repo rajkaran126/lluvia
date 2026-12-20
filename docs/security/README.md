@@ -113,6 +113,17 @@ credentials mode is off.
 - Card photo uploads: JPEG/PNG/WebP only, re-encoded (metadata stripped), per-plan count limit;
   a card may only reference its owner's images.
 
+## Billing (Phase 7)
+
+- Paid status is granted only by the server after verification: Razorpay checkout signature (HMAC-SHA256 with
+  the key secret) plus a server-side fetch of the subscription; Razorpay webhooks signed with the webhook secret;
+  Google Play purchases read from the Play Developer API with a service account; App Store JWS verified up to
+  Apple Root CA - G3. A client claiming success is never enough. Webhook events are de-duplicated.
+- Purchases are bound to the buying account (obfuscated account ID / appAccountToken) and can't be claimed by
+  another account. Clients have no RLS write access to subscriptions, payments or checkouts.
+- Secrets (`RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, the Play service-account key, `GOOGLE_PLAY_RTDN_TOKEN`)
+  are server-only. The simulated checkout and its lifecycle controls are refused outside development.
+
 ## Public celebration pages (Phase 6)
 
 - Pages are a structured, validated document rendered as text — no user HTML or scripts. Map links must be

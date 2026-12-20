@@ -1,7 +1,8 @@
 """LLUVIA's own greeting and card templates (spec §21 "reusable templates", §22.1 "template selection").
 
 They ship with the API rather than living in the database so every environment has the same set and
-they are reviewed like code. People's own saved templates are rows in `templates`. All are free.
+they are reviewed like code. People's own saved templates are rows in `templates`. Most are free; the
+ones in `_PREMIUM_CARDS` / `_PREMIUM_GREETINGS` are LLUVIA Plus ("premium templates", spec §29).
 """
 
 from __future__ import annotations
@@ -101,11 +102,63 @@ _CARDS = [
         ]}),
 ]
 
-for _ref, _title, _occ, _doc in _CARDS:  # templates must always be valid documents
+_PREMIUM_CARDS = [
+    ("card-plus-birthday-gold-frame", "Gilded birthday", "birthday", {
+        "version": 1, "width": W, "height": H, "background": {"kind": "gradient", "gradient": "metallicPearl"},
+        "elements": [
+            _shape("outer", "rect", 40, 40, W - 80, H - 80, fill=None, stroke="#B88A3E", stroke_width=10, radius=28),
+            _shape("inner", "rect", 80, 80, W - 160, H - 160, fill=None, stroke="#C58A82", stroke_width=3, radius=20),
+            _sticker("star1", "star", 150, 160, 90, "gradient:metallicRoseGold", rotation=-12),
+            _sticker("star2", "star", 840, 170, 70, "gradient:metallicRoseGold", rotation=14),
+            _text("title", "Happy\nBirthday", 380, 160, fill="gradient:metallicRoseGold", weight=700, lh=1.0),
+            _text("message", "Here's to the year that's waiting for you.", 820, 46, font="inter", fill="#79515E",
+                  h=140),
+            _sticker("cake", "cake", 460, 1010, 160, "gradient:metallicRoseGold"),
+        ]}),
+    ("card-plus-love-letter", "Love letter", "anniversary", {
+        "version": 1, "width": W, "height": H, "background": {"kind": "solid", "color": "#FFF8F3"},
+        "elements": [
+            _shape("paper", "rect", 110, 120, W - 220, H - 240, fill="#FFFFFF", stroke="#E8C9C9", stroke_width=2,
+                   radius=12),
+            _sticker("heart1", "heart", 450, 170, 180, "gradient:metallicRuby"),
+            _text("title", "To my favourite person", 420, 80, italic=True, fill="#590D22", w=820, x=130),
+            _text("message", "Every ordinary day with you\nfeels like a celebration.", 640, 48, font="inter",
+                  fill="#79515E", h=180, w=820, x=130),
+            _sticker("ribbon", "ribbon", 470, 1000, 140, "gradient:metallicCrimson"),
+        ]}),
+    ("card-plus-diya-night", "Diya night", "festival", {
+        "version": 1, "width": W, "height": H, "background": {"kind": "gradient", "gradient": "metallicRuby"},
+        "elements": [
+            _sticker("sun", "sun", 360, 180, 360, "gradient:metallicRoseGold", opacity=0.85),
+            _sticker("s1", "sparkle", 120, 140, 90, "#FFE0EA"),
+            _sticker("s2", "sparkle", 870, 260, 70, "#FFE0EA"),
+            _sticker("s3", "sparkle", 160, 1040, 70, "#FFE0EA"),
+            _sticker("s4", "sparkle", 860, 1000, 100, "#FFE0EA"),
+            _text("title", "Shubh Deepavali", 640, 104, fill="gradient:metallicPearl", weight=700),
+            _text("message", "Light, love and sweetness to you and yours.", 830, 44, font="inter", fill="#FFE0EA",
+                  h=130),
+        ]}),
+    ("card-plus-graduation-cap", "Gold graduation", "graduation", {
+        "version": 1, "width": W, "height": H, "background": {"kind": "solid", "color": "#1F0A12"},
+        "elements": [
+            _shape("band", "rect", 0, 520, W, 260, fill="#2E0F1B"),
+            _sticker("star", "star", 440, 200, 200, "gradient:metallicRoseGold"),
+            _text("title", "You did it!", 560, 120, fill="gradient:metallicRoseGold", weight=700),
+            _text("message", "So proud of everything you've worked for.", 860, 44, font="inter", fill="#FFE0EA",
+                  h=130),
+            _sticker("c1", "confetti", 140, 1020, 140, "gradient:metallicPearl"),
+            _sticker("c2", "confetti", 800, 1000, 140, "gradient:metallicRosePink"),
+        ]}),
+]
+
+for _ref, _title, _occ, _doc in _CARDS + _PREMIUM_CARDS:  # templates must always be valid documents
     CardDoc.model_validate(_doc)
 
 CARD_TEMPLATES = [{"id": ref, "kind": "card", "title": title, "occasion": occ, "language": None, "tone": None,
-                   "body": None, "card_doc": doc, "is_own": False} for ref, title, occ, doc in _CARDS]
+                   "body": None, "card_doc": doc, "is_own": False, "premium": False} for ref, title, occ, doc in _CARDS]
+CARD_TEMPLATES += [{"id": ref, "kind": "card", "title": title, "occasion": occ, "language": None, "tone": None,
+                    "body": None, "card_doc": doc, "is_own": False, "premium": True}
+                   for ref, title, occ, doc in _PREMIUM_CARDS]
 
 # (id, title, occasion, tone, body) — English. {name} is replaced with the recipient's name, if known.
 _GREETINGS = [
@@ -152,9 +205,28 @@ _GREETINGS = [
      "Congratulations, {name}! This is wonderful news and I'm so happy for you."),
 ]
 
+_PREMIUM_GREETINGS = [
+    ("g-plus-bday-poem", "Birthday verse", "birthday", "poetic",
+     "{name}, another year of you —\nof laughter shared and kindness true.\nMay this one bring you all you seek,\n"
+     "and every day feel like a peak. Happy birthday."),
+    ("g-plus-anniv-years", "Through the years", "anniversary", "emotional",
+     "Happy anniversary, {name}. Some days were easy and some weren't, and you chose each other every time. "
+     "That's the most beautiful thing I know."),
+    ("g-plus-mentor-thanks", "Thank you, mentor", "appreciation", "formal",
+     "Dear {name}, thank you for your patience, your honesty and the time you gave me. Much of what I do well "
+     "today, I learned from you."),
+    ("g-plus-festival-family", "Festival for the family", "festival", "heartfelt",
+     "Warmest wishes to you and the whole family, {name}. May your home be full of light, your table full of "
+     "sweets and your days full of the people you love."),
+]
+
 GREETING_TEMPLATES = [{"id": tid, "kind": "greeting", "title": title, "occasion": occ, "language": "en",
-                       "tone": tone, "body": body, "card_doc": None, "is_own": False}
+                       "tone": tone, "body": body, "card_doc": None, "is_own": False, "premium": False}
                       for tid, title, occ, tone, body in _GREETINGS]
+GREETING_TEMPLATES += [{"id": tid, "kind": "greeting", "title": title, "occasion": occ, "language": "en",
+                        "tone": tone, "body": body, "card_doc": None, "is_own": False, "premium": True}
+                       for tid, title, occ, tone, body in _PREMIUM_GREETINGS]
+PREMIUM_IDS = {t["id"] for t in CARD_TEMPLATES + GREETING_TEMPLATES if t["premium"]}
 
 BY_ID = {t["id"]: t for t in CARD_TEMPLATES + GREETING_TEMPLATES}
 

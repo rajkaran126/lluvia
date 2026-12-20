@@ -73,7 +73,7 @@ export function Pricing() {
         <Link href="/signup" className="mt-8 inline-flex items-center justify-center rounded-full bg-white px-6 py-3 text-[15px] font-medium text-deep-burgundy transition hover:bg-soft-blush">
           Start with Free
         </Link>
-        <p className="mt-3 text-center text-xs text-white/75">Plus upgrades open when payments launch during early access.</p>
+        <p className="mt-3 text-center text-xs text-white/75">Upgrade from Plan &amp; billing once you&apos;re signed in (web: Razorpay; apps: Google Play or the App Store), wherever payments are switched on.</p>
       </div>
       <p className="text-sm text-muted-rose md:col-span-2">
         One account, one subscription, every device. Privacy, security, data export and account deletion are

@@ -26,7 +26,7 @@ from app.services.greetings import (
     greetings_out, recipient_for, transform_prompt, validate_links,
 )
 from app.services.intelligence import contact_context, style_block, writing_style
-from app.services.usage import charge, meter_usage, refund
+from app.services.usage import charge, meter_usage, refund, has_feature
 
 router = APIRouter(tags=["wishes"])
 LIMIT_MESSAGE = "You've used this month's AI greetings. Your allowance resets on the 1st; you can still write your own."
@@ -305,6 +305,8 @@ async def transform(greeting_id: uuid.UUID, body: TransformRequest, profile: Pro
 # ---------------------------------------------------------------------------
 async def _template(session: AsyncSession, owner_id: uuid.UUID, template_id: str) -> dict:
     if template_id in catalog.BY_ID:
+        if template_id in catalog.PREMIUM_IDS and not await has_feature(session, owner_id, "premium_templates"):
+            raise ApiError(403, "plan_required", "This template is part of LLUVIA Plus.")
         return catalog.BY_ID[template_id]
     try:
         tid = uuid.UUID(template_id)
@@ -329,8 +331,10 @@ async def list_templates(kind: str | None = Query(default=None, pattern="^(greet
     if kind:
         stmt = stmt.where(Template.kind == kind)
     own = [_own(t) for t in (await session.scalars(stmt.order_by(Template.created_at.desc()))).all()]
-    built_in = [TemplateOut(**t) for t in catalog.CARD_TEMPLATES + catalog.GREETING_TEMPLATES
-                if (not kind or t["kind"] == kind)]
+    premium_ok = await has_feature(session, profile.id, "premium_templates")
+    built_in = [TemplateOut(**t) if premium_ok or not t["premium"]
+                else TemplateOut(**{**t, "body": None, "card_doc": None, "locked": True})
+                for t in catalog.CARD_TEMPLATES + catalog.GREETING_TEMPLATES if (not kind or t["kind"] == kind)]
     items = own + built_in
     if occasion:
         items = [t for t in items if t.occasion in (occasion, None)]

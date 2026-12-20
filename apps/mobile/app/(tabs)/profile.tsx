@@ -87,6 +87,7 @@ export default function ProfileScreen() {
             <Meter label="AI greetings this month" meter={ent.data.ai_greetings_this_month} />
             <Meter label="Surprise pages this month" meter={ent.data.surprise_pages_this_month} />
             <Text style={styles.muted}>Your plan follows your account on every device.</Text>
+            <Pressable onPress={() => router.push("/billing")} accessibilityRole="button"><Text style={styles.link}>Plan, usage &amp; billing</Text></Pressable>
           </Card>
         )}
         <AISettings />

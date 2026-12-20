@@ -34,7 +34,7 @@ function Sidebar({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => 
   return (
     <nav
       aria-label="Workspace"
-      className={`sticky top-0 hidden h-screen flex-none flex-col border-r border-muted-rose/10 bg-white/60 backdrop-blur transition-[width] duration-200 md:flex ${collapsed ? "w-[76px]" : "w-[248px]"}`}
+      className={`sticky top-0 hidden h-screen flex-none flex-col border-r border-muted-rose/10 bg-white/60 backdrop-blur transition-[width] duration-200 md:flex print:!hidden ${collapsed ? "w-[76px]" : "w-[248px]"}`}
     >
       <div className={`flex h-16 items-center ${collapsed ? "justify-center" : "gap-2.5 px-5"}`}>
         <LluviaMark size={30} />
@@ -207,7 +207,7 @@ function MobileNav() {
   const pathname = usePathname();
   const items = MODULES.filter((m) => ["overview", "circle", "calendar", "journal", "wishes", "flow"].includes(m.slug));
   return (
-    <nav aria-label="Workspace" className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-6 border-t border-muted-rose/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+    <nav aria-label="Workspace" className="fixed inset-x-0 bottom-0 z-30 print:hidden grid grid-cols-6 border-t border-muted-rose/10 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       {items.map((m) => {
         const Icon = Icons[m.icon];
         const active = m.href === "/app" ? pathname === "/app" : pathname.startsWith(m.href);
@@ -300,7 +300,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </a>
       <Sidebar collapsed={collapsed} onToggle={toggle} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-muted-rose/10 bg-metallic-pearl/80 px-5 backdrop-blur md:px-8">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-4 border-b border-muted-rose/10 bg-metallic-pearl/80 px-5 backdrop-blur md:px-8 print:hidden">
           <div className="flex items-center gap-2 md:hidden">
             <LluviaMark size={28} />
             <span className="font-display text-lg uppercase tracking-[0.14em] text-[#A4133C]">LLUVIA</span>

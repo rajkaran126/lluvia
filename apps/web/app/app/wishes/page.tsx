@@ -149,11 +149,12 @@ function TemplatesTab() {
             <li key={t.id} className="card flex flex-col p-4">
               <div className="flex items-start justify-between gap-2">
                 <p className="font-medium text-deep-burgundy">{t.title}</p>
-                {t.is_own ? <span className="chip">Yours</span> : t.occasion && <span className="chip-muted">{occasionLabel(t.occasion as never)}</span>}
+                {t.is_own ? <span className="chip">Yours</span> : t.premium ? <span className="chip-strong">Plus</span> : t.occasion && <span className="chip-muted">{occasionLabel(t.occasion as never)}</span>}
               </div>
-              <p dir="auto" className="mt-2 line-clamp-3 flex-1 whitespace-pre-wrap text-sm leading-relaxed text-charcoal/80">{t.body}</p>
+              <p dir="auto" className="mt-2 line-clamp-3 flex-1 whitespace-pre-wrap text-sm leading-relaxed text-charcoal/80">{t.locked ? "A LLUVIA Plus template." : t.body}</p>
               <div className="mt-3 flex gap-2">
-                <button type="button" className="btn-secondary px-4 py-2 text-sm" disabled={use.isPending} onClick={() => use.mutate(t)}>Use</button>
+                {t.locked ? <Link href="/app/settings/billing" className="btn-ghost px-4 py-2 text-sm">Get Plus</Link>
+                  : <button type="button" className="btn-secondary px-4 py-2 text-sm" disabled={use.isPending} onClick={() => use.mutate(t)}>Use</button>}
                 {t.is_own && <button type="button" className="btn-ghost text-[#A30E19]" onClick={() => setDeleting(t)}>Delete</button>}
               </div>
             </li>
@@ -165,10 +166,11 @@ function TemplatesTab() {
         <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {(cardTemplates.data ?? []).map((t) => (
             <li key={t.id} className="card flex flex-col p-4">
-              <p className="font-medium text-deep-burgundy">{t.title}</p>
+              <p className="font-medium text-deep-burgundy">{t.title}{t.premium && <span className="chip-strong ml-2">Plus</span>}</p>
               <p className="text-xs text-muted-rose">{t.is_own ? "Yours" : t.occasion ? occasionLabel(t.occasion as never) : "Any occasion"}</p>
               <div className="mt-3 flex gap-2">
-                <Link href={`/app/wishes/cards/new?template=${encodeURIComponent(t.id)}`} className="btn-secondary px-4 py-2 text-sm">Use</Link>
+                {t.locked ? <Link href="/app/settings/billing" className="btn-ghost px-4 py-2 text-sm">Get Plus</Link>
+                  : <Link href={`/app/wishes/cards/new?template=${encodeURIComponent(t.id)}`} className="btn-secondary px-4 py-2 text-sm">Use</Link>}
                 {t.is_own && <button type="button" className="btn-ghost text-[#A30E19]" onClick={() => setDeleting(t)}>Delete</button>}
               </div>
             </li>

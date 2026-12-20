@@ -351,4 +351,30 @@ ok(fr6.features.virtual_gifts === false && pl6.features.virtual_gifts === true &
   && fr6.features.premium_templates === false, "virtual gifts, voice greetings and premium templates are Plus");
 ok(fr6.limits.voice_tts_per_month === 0 && pl6.limits.voice_tts_per_month === 30, "text-to-speech: Plus 30 a month");
 
+// ---- Phase 7: Billing -------------------------------------------------------
+const demoSub = (await one("select id from public.subscriptions where user_id = $1 limit 1", [demo])).id;
+await db.query(`insert into public.billing_checkouts (user_id, provider, provider_ref, plan_code, billing_interval)
+  values ($1, 'razorpay', 'sub_abc', 'plus', 'month')`, [demo]);
+await db.query(`insert into public.payments (user_id, subscription_id, provider, provider_payment_id, amount_paise, status, receipt_number)
+  values ($1, $2, 'razorpay', 'pay_abc', 4900, 'captured', 'LLV-1')`, [demo, demoSub]);
+for (const t of ["payments", "billing_checkouts"]) {
+  ok(await as(other, async () => (await one(`select count(*)::int n from public.${t}`)).n) === 0, `RLS: other user sees none of demo's ${t}`);
+  ok(await as(demo, async () => (await one(`select count(*)::int n from public.${t}`)).n) === 1, `RLS: demo sees own ${t}`);
+}
+ok(await as(demo, () => throws(() => db.query(`insert into public.payments (user_id, provider, provider_payment_id, amount_paise, status)
+  values ($1, 'razorpay', 'forged', 4900, 'captured')`, [demo]))), "RLS: clients cannot record payments");
+ok(await as(demo, async () => !(await db.query(`update public.subscriptions set plan_code = 'plus', status = 'active'`)).affectedRows),
+  "RLS: clients cannot grant themselves Plus");
+ok(await throws(() => db.query(`insert into public.payments (user_id, provider, provider_payment_id, amount_paise, status)
+  values ($1, 'razorpay', 'pay_abc', 4900, 'captured')`, [demo])), "a provider payment is recorded once (webhook replays can't duplicate it)");
+ok(await throws(() => db.query(`insert into public.payments (user_id, provider, provider_payment_id, amount_paise, status)
+  values ($1, 'paypal', 'x', 1, 'captured')`, [demo])), "payment providers are a fixed list");
+await db.query(`insert into public.notifications (owner_id, kind, title) values ($1, 'billing', 'Payment failed')`, [demo]);
+ok(true, "billing notifications are allowed");
+await db.query(`update public.subscriptions set provider = 'dev', simulated = true where id = $1`, [demoSub]);
+ok((await one("select simulated from public.subscriptions where id = $1", [demoSub])).simulated === true, "simulated subscriptions are flagged");
+await db.query(`delete from public.subscriptions where id = $1`, [demoSub]);
+ok((await one("select subscription_id from public.payments where provider_payment_id = 'pay_abc'")).subscription_id === null,
+  "billing history outlives the subscription row");
+
 console.log(process.exitCode ? "\nDatabase checks FAILED." : "\nAll database checks passed.");

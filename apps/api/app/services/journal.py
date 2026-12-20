@@ -11,10 +11,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
 from app.models import (
-    Journal, JournalAttachment, JournalEntry, JournalEntryEmbedding, MoodRecord, SubscriptionPlan, utcnow,
+    Journal, JournalAttachment, JournalEntry, JournalEntryEmbedding, MoodRecord, utcnow,
 )
 from app.schemas.journal import AttachmentOut, EntryOut, EntrySummary, MoodOut
-from app.services.accounts import get_live_subscription
 from app.services.media import get_media_store, object_path
 
 EXCERPT_CHARS = 220
@@ -64,8 +63,8 @@ async def storage_used_bytes(session: AsyncSession, owner_id: uuid.UUID) -> int:
 
 
 async def storage_limit_bytes(session: AsyncSession, owner_id: uuid.UUID) -> int:
-    sub = await get_live_subscription(session, owner_id)
-    plan = await session.get(SubscriptionPlan, sub.plan_code if sub else "free")
+    from app.services.effective_plan import effective_plan
+    plan = await effective_plan(session, owner_id)
     return int(plan.limits.get("journal_storage_mb", 500)) * 1024 * 1024
 
 

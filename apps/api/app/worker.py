@@ -28,7 +28,7 @@ from app.core.db import get_engine, session_scope
 from sqlalchemy import select
 
 from app.models import (
-    AuditLog, Card, Contact, JournalEntry, MediaAsset, MoodRecord, Notification, Occasion, Subscription, Template,
+    Card, Contact, JournalEntry, MediaAsset, MoodRecord, Notification, Occasion, Template,
     WebhookEvent,
 )
 from app.services import flow
@@ -43,32 +43,6 @@ class Job:
     name: str
     interval_seconds: int
     run: Callable[[AsyncSession, datetime], Awaitable[int]]
-
-
-async def expire_cancelled_subscriptions(session: AsyncSession, now: datetime) -> int:
-    """Subscriptions the user cancelled whose paid period has ended become ``expired``.
-
-    Only the unambiguous case is handled here; payment-failure grace handling belongs to the
-    billing phase. Entitlements already fall back to Free for any non-live subscription, and
-    personal data is never removed on downgrade.
-    """
-    result = await session.execute(
-        update(Subscription)
-        .where(
-            Subscription.cancel_at_period_end.is_(True),
-            Subscription.status.in_(("active", "trialing")),
-            Subscription.current_period_end.is_not(None),
-            Subscription.current_period_end < now,
-        )
-        .values(status="expired", version=Subscription.version + 1)
-        .returning(Subscription.id, Subscription.user_id)
-    )
-    rows = result.all()
-    for sub_id, user_id in rows:
-        session.add(AuditLog(actor_id=None, action="subscription.expired", target_type="subscription",
-                             target_id=str(sub_id), metadata_={"user_id": str(user_id), "by": "worker"}))
-    await session.commit()
-    return len(rows)
 
 
 PURGE_AFTER = timedelta(days=30)
@@ -210,18 +184,30 @@ async def prune_rate_limits(session: AsyncSession, now: datetime) -> int:
     return n
 
 
+async def billing_lifecycle(session: AsyncSession, now: datetime) -> int:
+    """End subscriptions whose grace or cancelled period is over; start grace for lapsed paid periods."""
+    from app.services import billing
+    n = await billing.expire_due(session, now) + await billing.mark_dev_checkouts_abandoned(session, now)
+    await session.commit()
+    return n
+
+
+# Older name kept for callers and tests: subscription expiry is part of the billing lifecycle now.
+expire_cancelled_subscriptions = billing_lifecycle
+
+
 JOBS: tuple[Job, ...] = (
     Job("flow_dispatch", interval_seconds=30, run=flow_dispatch),
     Job("reconcile_occasion_reminders", interval_seconds=10 * 60, run=reconcile_occasion_reminders),
     Job("prune_flow_records", interval_seconds=24 * 60 * 60, run=prune_flow_records),
     Job("purge_orphan_card_images", interval_seconds=6 * 60 * 60, run=purge_orphan_card_images),
-    Job("expire_cancelled_subscriptions", interval_seconds=15 * 60, run=expire_cancelled_subscriptions),
     Job("purge_deleted_circle_records", interval_seconds=6 * 60 * 60, run=purge_deleted_circle_records),
     Job("purge_deleted_journal_records", interval_seconds=6 * 60 * 60, run=purge_deleted_journal_records),
     Job("index_for_search", interval_seconds=5 * 60, run=index_for_search),
     Job("expire_muse_proposals", interval_seconds=60 * 60, run=expire_muse_proposals),
     Job("purge_orphan_celebration_images", interval_seconds=6 * 60 * 60, run=purge_orphan_celebration_images),
     Job("prune_rate_limits", interval_seconds=60 * 60, run=prune_rate_limits),
+    Job("billing_lifecycle", interval_seconds=15 * 60, run=billing_lifecycle),
 )
 
 

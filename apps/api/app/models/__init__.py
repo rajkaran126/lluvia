@@ -296,13 +296,17 @@ class Subscription(Base):
         default="active",
     )
     provider: Mapped[str] = mapped_column(
-        pg_enum("none", "razorpay", "google_play", "app_store", name="billing_provider"), default="none")
+        pg_enum("none", "razorpay", "google_play", "app_store", "dev", name="billing_provider"), default="none")
     provider_subscription_id: Mapped[str | None] = mapped_column(String(120))
     billing_interval: Mapped[str] = mapped_column(pg_enum("none", "month", "year", name="billing_interval"),
                                                   default="none")
     current_period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cancel_at_period_end: Mapped[bool] = mapped_column(Boolean, default=False)
+    grace_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))       # Phase 7
+    last_payment_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    store_product_id: Mapped[str | None] = mapped_column(Text)
+    simulated: Mapped[bool] = mapped_column(Boolean, default=False)
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -973,3 +977,59 @@ class GiftIdea(Base):
     version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+
+# ---------------------------------------------------------------------------
+# Phase 7: Billing (migration 20261217000002_billing.sql)
+# ---------------------------------------------------------------------------
+class EntitlementGrant(Base):
+    """Per-account overrides of plan limits/features (the foundation `entitlements` table): support grants,
+    goodwill extensions. Expired grants are ignored."""
+    __tablename__ = "entitlements"
+    __table_args__ = (UniqueConstraint("user_id", "key"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    key: Mapped[str] = mapped_column(Text)
+    int_value: Mapped[int | None] = mapped_column(Integer)
+    bool_value: Mapped[bool | None] = mapped_column(Boolean)
+    source: Mapped[str] = mapped_column(Text, default="admin_grant")
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class BillingCheckout(Base):
+    __tablename__ = "billing_checkouts"
+    __table_args__ = (UniqueConstraint("provider", "provider_ref"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    provider: Mapped[str] = mapped_column(Text)
+    provider_ref: Mapped[str] = mapped_column(Text)
+    plan_code: Mapped[str] = mapped_column(Text, ForeignKey("subscription_plans.code"))
+    billing_interval: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, default="created")
+    simulated: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Payment(Base):
+    __tablename__ = "payments"
+    __table_args__ = (UniqueConstraint("provider", "provider_payment_id"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    subscription_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("subscriptions.id", ondelete="SET NULL"))
+    provider: Mapped[str] = mapped_column(Text)
+    provider_payment_id: Mapped[str] = mapped_column(Text)
+    amount_paise: Mapped[int] = mapped_column(Integer)
+    currency: Mapped[str] = mapped_column(Text, default="INR")
+    status: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text, default="")
+    method: Mapped[str | None] = mapped_column(Text)
+    failure_reason: Mapped[str | None] = mapped_column(Text)
+    receipt_number: Mapped[str | None] = mapped_column(Text, unique=True)
+    period_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    simulated: Mapped[bool] = mapped_column(Boolean, default=False)
+    paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

@@ -53,6 +53,11 @@ function NewCard() {
             <FormError message={errorMessage(create.error)} />
             <Link href="/app/wishes?tab=cards" className="btn-secondary mt-4">Back to cards</Link>
           </>
+        ) : templates.isSuccess && templateId && templates.data.some((t) => t.id === templateId && t.locked) ? (
+          <>
+            <p className="text-charcoal/80">That template is part of LLUVIA Plus.</p>
+            <Link href="/app/settings/billing" className="btn-secondary mt-4">See plans</Link>
+          </>
         ) : templates.isSuccess && templateId && !templates.data.some((t) => t.id === templateId) ? (
           <>
             <p className="text-charcoal/80">That template isn&apos;t available any more.</p>
@@ -92,7 +97,7 @@ function NewCard() {
                 onClick={() => t.card_doc && create.mutate({ title: t.title, doc: t.card_doc, template_ref: t.id })}
                 className="card flex w-full flex-col items-start p-4 text-left hover:shadow-elevated">
                 <span className="font-medium text-deep-burgundy">{t.title}</span>
-                <span className="text-xs text-muted-rose">{t.is_own ? "Yours" : t.occasion ? occasionLabel(t.occasion as never) : "Any occasion"}</span>
+                <span className="text-xs text-muted-rose">{t.locked ? "LLUVIA Plus" : t.is_own ? "Yours" : t.occasion ? occasionLabel(t.occasion as never) : "Any occasion"}</span>
               </button>
             </li>
           ))}

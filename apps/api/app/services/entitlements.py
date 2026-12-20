@@ -3,19 +3,15 @@ from datetime import date
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models import Contact, CreditLedger, SubscriptionPlan
+from app.models import Contact, CreditLedger
 from app.schemas import EntitlementsOut, UsageMeter
-from app.services.accounts import get_live_subscription
+from app.services.effective_plan import effective_plan
 from app.services.journal import storage_used_bytes
 
 
 async def compute_entitlements(session: AsyncSession, user_id, today: date) -> EntitlementsOut:
-    subscription = await get_live_subscription(session, user_id)
     # No live subscription (expired/cancelled) degrades to Free — personal data is never removed.
-    plan_code = subscription.plan_code if subscription else "free"
-    plan = await session.get(SubscriptionPlan, plan_code)
-    if plan is None:
-        raise RuntimeError(f"subscription plan '{plan_code}' missing — run migrations/seed")
+    plan = await effective_plan(session, user_id)
 
     contacts_used = await session.scalar(
         select(func.count()).select_from(Contact)

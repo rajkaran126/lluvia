@@ -29,7 +29,7 @@ export function AIUsageMeter({ usage, label = "AI greetings this month" }: { usa
       <div className="flex justify-between gap-3 text-xs text-muted-rose">
         <span>{label}: {usage.used} of {usage.limit}</span>
         {usage.used >= usage.limit && (
-          <Link href="/app/settings#plan" className="font-medium text-metallic-crimson hover:underline">Upgrade</Link>
+          <Link href="/app/settings/billing" className="font-medium text-metallic-crimson hover:underline">Upgrade</Link>
         )}
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-soft-blush" role="progressbar" aria-label={label}

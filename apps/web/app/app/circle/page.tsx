@@ -49,7 +49,7 @@ function LimitMeter({ used, limit }: { used: number; limit: number }) {
     <div className="min-w-[160px]">
       <div className="flex justify-between text-xs text-muted-rose">
         <span>{used} of {limit} people</span>
-        {used >= limit && <Link href="/app/settings#plan" className="font-medium text-metallic-crimson hover:underline">Upgrade</Link>}
+        {used >= limit && <Link href="/app/settings/billing" className="font-medium text-metallic-crimson hover:underline">Upgrade</Link>}
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-soft-blush" role="progressbar" aria-label="People in your Circle"
         aria-valuenow={used} aria-valuemin={0} aria-valuemax={limit}>

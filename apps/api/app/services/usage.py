@@ -14,8 +14,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import ApiError
-from app.models import CreditLedger, SubscriptionPlan
-from app.services.accounts import get_live_subscription
+from app.models import CreditLedger
+from app.services.effective_plan import EffectivePlan, effective_plan
 from app.services.circle import lock_owner
 
 METER_LIMITS = {"ai_greetings": "ai_greetings_per_month", "deliveries": "deliveries_per_month",
@@ -23,12 +23,8 @@ METER_LIMITS = {"ai_greetings": "ai_greetings_per_month", "deliveries": "deliver
                 "voice_tts": "voice_tts_per_month"}
 
 
-async def plan_for(session: AsyncSession, user_id: uuid.UUID) -> SubscriptionPlan:
-    sub = await get_live_subscription(session, user_id)
-    plan = await session.get(SubscriptionPlan, sub.plan_code if sub else "free")
-    if plan is None:
-        raise RuntimeError("subscription plans missing — run migrations/seed")
-    return plan
+async def plan_for(session: AsyncSession, user_id: uuid.UUID) -> EffectivePlan:
+    return await effective_plan(session, user_id)
 
 
 async def has_feature(session: AsyncSession, user_id: uuid.UUID, feature: str) -> bool:

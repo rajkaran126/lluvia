@@ -68,6 +68,7 @@ export function routeForLink(link: string | null): Href | null {
   if (moment) return { pathname: "/moments/[id]", params: { id: moment[1] } };
   if (path.startsWith("/app/moments")) return "/moments";
   if (path.startsWith("/app/gifts")) return "/gifts";
+  if (path.startsWith("/app/settings/billing")) return "/billing";
   if (path.startsWith("/app/circle")) return "/circle";
   return null;
 }

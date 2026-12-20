@@ -25,7 +25,7 @@ from app.models import (
     Journal, JournalAttachment, JournalCategory, JournalEntry, MediaAsset, MoodRecord, Notification, Occasion, Profile,
     JournalReflection, Memory, MemorySource, RecipientConsent, ScheduledJob, Subscription, Template, UserDevice,
     UserPreferences, VaultKey, WritingProfile, utcnow,
-    DigitalGift, GiftIdea, SurpriseContribution, SurpriseEvent, SurprisePage, VoiceGreeting,
+    DigitalGift, GiftIdea, Payment, SurpriseContribution, SurpriseEvent, SurprisePage, VoiceGreeting,
 )
 from app.services import journal_doc
 from app.services.journal import is_sealed
@@ -198,6 +198,7 @@ async def build_account_export(session: AsyncSession, profile: Profile) -> Any:
             "profile": _row(profile),
             "preferences": _row(await session.get(UserPreferences, owner), skip=("user_id",)),
             "subscriptions": await rows(Subscription, Subscription.user_id == owner, skip=("user_id",)),
+            "payments": await rows(Payment, Payment.user_id == owner, skip=("user_id",)),
             "devices": await rows(UserDevice, UserDevice.user_id == owner, skip=("user_id",)),
             "contacts": await rows(Contact, Contact.owner_id == owner),
             "contact_preferences": await rows(ContactPreferences, ContactPreferences.contact_id.in_(contact_ids),

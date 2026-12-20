@@ -202,6 +202,9 @@ class TemplateOut(BaseModel):
     body: str | None
     card_doc: dict | None
     is_own: bool
+    # LLUVIA Plus template. When the account doesn't have it, the content is withheld and `locked` is true.
+    premium: bool = False
+    locked: bool = False
 
 
 class TemplateCreate(BaseModel):

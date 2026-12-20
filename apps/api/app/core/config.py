@@ -44,6 +44,29 @@ class Settings(BaseSettings):
     google_tts_api_key: str = ""
     tts_timeout_seconds: float = 20.0
 
+    # Billing (spec §29). Web: Razorpay Subscriptions with plans created in the Razorpay dashboard.
+    # With no Razorpay keys, development offers a clearly simulated checkout (no money moves); other
+    # environments report web payments as unavailable.
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""
+    razorpay_plan_monthly: str = ""
+    razorpay_plan_yearly: str = ""
+    billing_grace_days: int = 7
+    # Google Play Billing: the app's package, the subscription product IDs, a service account with
+    # "View financial data" + "Manage orders" (JSON key file path), and a secret for the Pub/Sub push URL.
+    google_play_package_name: str = ""
+    google_play_product_monthly: str = "lluvia_plus_monthly"
+    google_play_product_yearly: str = "lluvia_plus_yearly"
+    google_play_service_account_file: str = ""
+    google_play_rtdn_token: str = ""
+    # App Store: bundle ID, product IDs, and Apple Root CA - G3 (download AppleRootCA-G3.cer from
+    # apple.com/certificateauthority) used to verify signed transactions and server notifications.
+    apple_bundle_id: str = ""
+    apple_product_monthly: str = "lluvia_plus_monthly"
+    apple_product_yearly: str = "lluvia_plus_yearly"
+    apple_root_ca_file: str = ""
+
     # Email (Resend). Without a key, development writes messages to DEV_OUTBOX_DIR and marks them simulated.
     resend_api_key: str = ""
     resend_webhook_secret: str = ""

@@ -3,7 +3,7 @@
 The user-facing policy is `apps/web/app/privacy/page.tsx`, a **draft** not yet reviewed by
 counsel. This page records the engineering commitments the code must keep.
 
-## What is stored (Phases 1–6)
+## What is stored (Phases 1–7)
 
 | Data | Where | Notes |
 | --- | --- | --- |
@@ -118,6 +118,17 @@ Everything above is removed on sign-out, and the phone's Journal privacy screen 
 - **Journal AI** needs the global setting *and* a per-entry opt-in, both off by default. Turning the
   global setting off deletes every diary search index for the account; turning an entry's opt-in off
   deletes that entry's index. Sealed letters are never read by AI.
+
+## Billing rules (Phase 7)
+
+- **LLUVIA never sees card, UPI or bank details.** Razorpay, Google Play and Apple handle payment; LLUVIA keeps
+  only the subscription state and a payment history (amount, date, status, method name, provider IDs).
+- **Downgrading never deletes anything.** When Plus ends, everything stays readable, editable, exportable and
+  deletable; only adding beyond Free's limits is blocked. Failed renewals get a grace period first.
+- **Privacy, security, export and deletion are on every plan.**
+- **Store purchases are tied to one account** with an opaque ID (Google) or the account UUID (Apple) — no email
+  or name is sent to the stores by LLUVIA.
+- **Export** includes subscriptions and billing history in `account.json`.
 
 ## Celebration rules (Phase 6)
 

@@ -120,6 +120,20 @@ reads directly (for example Supabase Realtime) only ever sees its own rows.
 | Gifts | `digital_gifts` are virtual (flowers, gift box, greeting gift) with a revocable `/g/{slug}` reveal link, optional reveal time and an "opened" flag (skipped under GPC/DNT). `gift_ideas` is one table for wishlists and history. Suggestions come from a fixed catalogue (`services/gift_catalog.py`, no AI); Plus recommendations use the same permission-layered context as greetings and skip gifts already given. No payments, merchants or orders. |
 | Muse | New read tool `suggest_gifts` and proposal `create_surprise_page` (a draft, created only on approval, never published). |
 
+## Billing (Phase 7)
+
+| Concern | How it works |
+| --- | --- |
+| Entitlements | `services/effective_plan.py` is the single source: the live subscription's plan (none → Free), overlaid with unexpired per-account grants from `entitlements` (integer → limit, boolean → feature). Every limit and feature check, contact imports included, goes through it. Monthly allowances are the `credit_ledger` meters (charged before the work, refunded on failure). |
+| Subscriptions | One live row per account (unique index). `services/billing.py` activates, refreshes, puts into grace (`past_due` + `grace_until`, default 7 days, with an in-app "billing" notification) and ends subscriptions (notification, audit log). The worker's `billing_lifecycle` job (every 15 min) ends finished grace and cancelled periods and puts paid periods that lapsed without a renewal report into grace. Downgrade never deletes data. |
+| Web (Razorpay) | `POST /billing/checkout` creates a Razorpay subscription (plans from the dashboard) and returns only the public key and subscription ID. After Razorpay Checkout, `/billing/razorpay/verify` checks the HMAC signature with the key secret *and* fetches the subscription from Razorpay; Plus is granted only if Razorpay says it's active. `/webhooks/razorpay` (signature-checked, de-duplicated by event ID) handles charges, failures (grace), cancellations and completion. Cancelling sets `cancel_at_cycle_end`. |
+| Android (Google Play) | The app buys with Google Play Billing (`expo-iap`), passing an opaque per-account ID as `obfuscatedAccountId`. `/billing/google-play/verify` reads the purchase with the Play Developer API (service-account JWT), checks the product and the account ID, grants Plus and acknowledges the purchase. RTDN Pub/Sub pushes (`/webhooks/google-play?token=`) only say which token changed; the state is re-read from Google. |
+| iOS (App Store) | The app buys with StoreKit (`expo-iap`), passing the account UUID as `appAccountToken`. `/billing/app-store/verify` and `/webhooks/app-store` verify the JWS certificate chain up to the configured Apple Root CA - G3 (with Apple's leaf/intermediate OIDs) and the ES256 signature, then check bundle, product and account. Refunds and revocations end Plus. |
+| Store-managed | Store subscriptions are cancelled in the store; LLUVIA shows a link and updates from notifications. A second subscription in another store is refused so nobody is billed twice. |
+| History | `payments` (unique per provider payment ID, so webhook replays don't duplicate), with receipt numbers for captured payments. Receipts are payment receipts, not GST tax invoices. |
+| Premium templates | `template_catalog.py` marks some greeting/card templates premium; Free accounts get them listed as locked (content withheld) and the API refuses to use them. Surprise-page templates follow the same rule. |
+| Development | Without Razorpay keys, development gets a simulated checkout (`provider = dev`, `simulated = true`) and lifecycle controls (renew, fail renewal, end). Refused outside development. |
+
 ## Errors
 
 Every API error has the shape `{"error": {"code", "message", "details"}}`. The client maps network
