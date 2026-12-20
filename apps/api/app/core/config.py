@@ -67,6 +67,10 @@ class Settings(BaseSettings):
     apple_product_yearly: str = "lluvia_plus_yearly"
     apple_root_ca_file: str = ""
 
+    # Video rendering (spec §22.4). Path to FFmpeg, or empty to look for `ffmpeg` on PATH. Without FFmpeg,
+    # slideshow videos are reported as unavailable.
+    ffmpeg_path: str = ""
+
     # Email (Resend). Without a key, development writes messages to DEV_OUTBOX_DIR and marks them simulated.
     resend_api_key: str = ""
     resend_webhook_secret: str = ""

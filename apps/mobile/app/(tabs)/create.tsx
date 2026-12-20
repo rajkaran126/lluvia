@@ -28,7 +28,8 @@ const ITEMS: Item[] = [
   { icon: "globe-outline", label: "Surprise website", href: () => "/moments/new" },
   { icon: "musical-notes-outline", label: "Voice greeting", href: () => "/voice" },
   { icon: "gift-outline", label: "Digital gift", href: () => "/gifts/new" },
-  { icon: "hourglass-outline", label: "Time capsule", phase: 8 },
+  { icon: "hourglass-outline", label: "Time capsule", href: () => "/capsules" },
+  { icon: "repeat-outline", label: "Ritual", href: () => "/rituals" },
   { icon: "mail-outline", label: "Invitation", href: () => ({ pathname: "/moments/new", params: { template: "invitation" } }) },
 ];
 
@@ -38,7 +39,7 @@ export default function CreateScreen() {
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.metallicPearlWhite }} edges={["top"]}>
       <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }}>
         <Text style={styles.title} accessibilityRole="header">Create</Text>
-        <Text style={styles.subtitle}>Everything you can make with LLUVIA. Items marked Soon are still being built.</Text>
+        <Text style={styles.subtitle}>Everything you can make with LLUVIA.</Text>
         <Card style={{ paddingVertical: 4 }}>
           {ITEMS.map((item, i) => {
             const row = [styles.row, i < ITEMS.length - 1 && styles.divider];

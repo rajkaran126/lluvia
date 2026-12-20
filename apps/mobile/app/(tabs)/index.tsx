@@ -116,6 +116,8 @@ function Home({ data, timezone }: { data: DashboardSummary; timezone?: string })
         <Tile icon="heart-outline" title="LLUVIA Memories" body="Preserve your moments" onPress={() => router.push("/memories")} />
         <Tile icon="gift-outline" title="LLUVIA Gifts" body="Virtual gifts and ideas" onPress={() => router.push("/gifts")} />
         <Tile icon="musical-notes-outline" title="Voice greetings" body="Say it out loud" onPress={() => router.push("/voice")} />
+        <Tile icon="hourglass-outline" title="Time capsules" body="Open it later" onPress={() => router.push("/capsules")} />
+        <Tile icon="book-outline" title="Memory books" body="Your diary as a book" onPress={() => router.push("/books")} />
       </View>
 
       {data.upcoming_occasions.length > 1 && (

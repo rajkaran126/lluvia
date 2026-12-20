@@ -63,6 +63,15 @@ export const queryKeys = {
   giftStatus: ["celebrations", "gift-status"] as const,
   gifts: (contactId?: string) => ["celebrations", "gifts", contactId ?? ""] as const,
   giftIdeas: (status?: string, contactId?: string) => ["celebrations", "gift-ideas", status ?? "", contactId ?? ""] as const,
+  advanced: ["advanced"] as const,
+  capsules: ["advanced", "capsules"] as const,
+  capsule: (id: string) => ["advanced", "capsule", id] as const,
+  rituals: (contactId?: string) => ["advanced", "rituals", contactId ?? ""] as const,
+  replays: ["advanced", "replays"] as const,
+  replay: (year: number) => ["advanced", "replay", year] as const,
+  books: ["advanced", "books"] as const,
+  book: (id: string) => ["advanced", "book", id] as const,
+  slideshows: ["advanced", "slideshows"] as const,
   muse: ["muse"] as const,
   museConversations: ["muse", "conversations"] as const,
   museConversation: (id: string) => ["muse", "conversation", id] as const,
@@ -218,4 +227,19 @@ export function invalidateCelebrations(qc: QueryClient) {
     qc.invalidateQueries({ queryKey: queryKeys.entitlements }),
     qc.invalidateQueries({ queryKey: queryKeys.dashboard }),
   ]);
+}
+
+// --- Phase 8 ------------------------------------------------------------------------------------
+export const useCapsules = () => useQuery({ queryKey: queryKeys.capsules, queryFn: api.capsules.list });
+export const useCapsule = (id: string | undefined) =>
+  useQuery({ queryKey: queryKeys.capsule(id ?? ""), queryFn: () => api.capsules.get(id!), enabled: Boolean(id) });
+export const useRituals = (contactId?: string) =>
+  useQuery({ queryKey: queryKeys.rituals(contactId), queryFn: () => api.rituals.list(contactId) });
+export const useReplays = () => useQuery({ queryKey: queryKeys.replays, queryFn: api.replay.list });
+export const useBooks = () => useQuery({ queryKey: queryKeys.books, queryFn: api.books.list });
+export const useSlideshows = () => useQuery({ queryKey: queryKeys.slideshows, queryFn: api.slideshows.list,
+  refetchInterval: (q) => (q.state.data?.some((j) => j.status === "queued" || j.status === "rendering") ? 5000 : false) });
+
+export function invalidateAdvanced(qc: QueryClient) {
+  return Promise.all([qc.invalidateQueries({ queryKey: queryKeys.advanced }), qc.invalidateQueries({ queryKey: queryKeys.entitlements })]);
 }

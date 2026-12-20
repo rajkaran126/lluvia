@@ -191,3 +191,13 @@ body {
   .moment-flame { animation: none; }
   .moment-lid-open { animation: none; transform: translateY(-46px) rotate(-14deg); }
 }
+
+/* Memory books and recaps: printing (or "Save as PDF") gives a clean book. */
+@media print {
+  @page { margin: 18mm; }
+  body { background: #fff !important; }
+  .book { background: #fff !important; color: #2B2B2B !important; }
+  .break-before-page { break-before: page; }
+  .break-inside-avoid { break-inside: avoid; }
+  .book-cover { min-height: 85vh; }
+}

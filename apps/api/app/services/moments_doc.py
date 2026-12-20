@@ -178,6 +178,13 @@ class MessageWall(_Component):
     prompt: str = _text(200)
 
 
+class Together(_Component):
+    """Messages and photos from people the owner invited (Together). Shown only after the owner approves them."""
+    type: Literal["together"]
+    title: str = _text(80, "From all of us")
+    prompt: str = _text(200)
+
+
 class Invitation(_Component):
     type: Literal["invitation"]
     title: str = _text(80)
@@ -227,12 +234,12 @@ class Finale(_Component):
 
 Component = Annotated[
     Union[Welcome, GreetingBlock, Cake, GiftReveal, Timeline, Gallery, Countdown, Letter, Audio, Celebration, Quiz,
-          TreasureHunt, HiddenMessages, MessageWall, Invitation, Rsvp, Finale],
+          TreasureHunt, HiddenMessages, MessageWall, Together, Invitation, Rsvp, Finale],
     Field(discriminator="type"),
 ]
 COMPONENT_TYPES = ("welcome", "greeting", "cake", "gift", "timeline", "gallery", "countdown", "letter", "audio",
-                   "celebration", "quiz", "treasure_hunt", "hidden_messages", "message_wall", "invitation", "rsvp",
-                   "finale")
+                   "celebration", "quiz", "treasure_hunt", "hidden_messages", "message_wall", "together", "invitation",
+                   "rsvp", "finale")
 # Components that accept input from people who open the page.
 INTERACTIVE_INPUT = {"message_wall": "wall", "rsvp": "rsvp"}
 

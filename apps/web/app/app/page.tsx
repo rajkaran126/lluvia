@@ -96,6 +96,10 @@ const CREATE_TILES: { icon: IconName; title: string; body: string; href: string 
   { icon: "cake", title: "Invitations", body: "Invite with an RSVP", href: "/app/moments/create?template=invitation" },
   { icon: "chat", title: "Voice greetings", body: "Say it out loud", href: "/app/wishes/voice" },
   { icon: "image", title: "Greeting cards", body: "Design a card", href: "/app/wishes/cards/new" },
+  { icon: "lock", title: "Time capsules", body: "Open it later", href: "/app/capsules" },
+  { icon: "history", title: "Life Replay", body: "Your year, chosen by you", href: "/app/journal/replay" },
+  { icon: "journal", title: "Memory books", body: "Your diary as a book", href: "/app/journal/books" },
+  { icon: "sync", title: "Rituals", body: "The things you keep doing", href: "/app/rituals" },
 ];
 
 function Skeleton() {

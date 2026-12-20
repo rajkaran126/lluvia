@@ -35,6 +35,7 @@ export function blankSection(type: MomentComponentType): MomentComponent {
     case "treasure_hunt": return { id, type, title: "Treasure hunt", steps: [{ clue: "Your first clue", answer: "", hint: "" }], final_text: "You found it!" };
     case "hidden_messages": return { id, type, title: "Tap to open", items: [{ label: "A secret", message: "Write something here." }] };
     case "message_wall": return { id, type, title: "Leave a message", prompt: "" };
+    case "together": return { id, type, title: "From all of us", prompt: "Add a wish and a photo" };
     case "invitation": return { id, type, title: "You're invited", starts_at: null, timezone: "Asia/Kolkata", venue: "", details: "", dress_code: "", map_url: null };
     case "rsvp": return { id, type, title: "Will you join us?", question: "", deadline: null, ask_guests: true, max_guests: 4 };
     case "finale": return { id, type, title: "Surprise!", text: "", effect: "confetti" };
@@ -45,7 +46,7 @@ export function sectionSummary(c: MomentComponent): string {
   const t = (s?: string | null) => (s || "").trim();
   switch (c.type) {
     case "welcome": case "letter": case "finale": case "countdown": case "audio": case "message_wall": case "invitation":
-    case "rsvp": case "quiz": case "treasure_hunt": case "hidden_messages":
+    case "rsvp": case "quiz": case "treasure_hunt": case "hidden_messages": case "together":
       return t(c.title) || MOMENT_COMPONENT_LABELS[c.type];
     case "greeting": return t(c.text).slice(0, 60) || "Empty greeting";
     case "cake": return `${c.candles} candles · ${t(c.message)}`;
@@ -310,6 +311,12 @@ export function SectionForm({ c, onChange, media, onMedia }: {
         <Field id={f("t")} label="Title" value={c.title} max={80} onChange={(v) => set({ title: v })} />
         <Field id={f("p")} label="Prompt" value={c.prompt} max={200} onChange={(v) => set({ prompt: v })} />
         <p className="text-xs text-muted-rose">Anyone with the link can leave a message. Nothing appears until you approve it under Responses.</p>
+      </div>);
+    case "together":
+      return (<div className="space-y-3">
+        <Field id={f("t")} label="Title" value={c.title} max={80} onChange={(v) => set({ title: v })} />
+        <Field id={f("p")} label="What to ask people for" value={c.prompt} max={200} onChange={(v) => set({ prompt: v })} />
+        <p className="text-xs text-muted-rose">People add to this with an invite link (Share tab → Invite people, LLUVIA Plus). Nothing appears until you approve it under Responses.</p>
       </div>);
     case "invitation":
       return (<div className="space-y-3">

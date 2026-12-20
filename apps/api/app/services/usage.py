@@ -20,7 +20,7 @@ from app.services.circle import lock_owner
 
 METER_LIMITS = {"ai_greetings": "ai_greetings_per_month", "deliveries": "deliveries_per_month",
                 "ai_assist": "ai_assist_per_month", "surprise_pages": "surprise_pages_per_month",
-                "voice_tts": "voice_tts_per_month"}
+                "voice_tts": "voice_tts_per_month", "video_renders": "video_renders_per_month"}
 
 
 async def plan_for(session: AsyncSession, user_id: uuid.UUID) -> EffectivePlan:

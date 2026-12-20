@@ -3,16 +3,17 @@
 A private personal-life, relationship and celebration ecosystem: journal, people you love, the
 occasions that matter, and beautiful ways to celebrate them. Not a social network.
 
-> **Status: Phases 1–7 of the build plan.** Accounts, the dashboard, settings, the shared design
+> **Status: Phases 1–8 of the build plan.** Accounts, the dashboard, settings, the shared design
 > system, **My Circle** (contacts, groups, imports with duplicate preview, merging), occasions, the
 > calendar, **My Journal** (offline-first diary with photos, voice notes, moods, letters, the
 > client-side encrypted Private Vault and export), **Wishes** (AI greetings, card studio), **Flow**
 > (reminders and scheduled sends, notifications) and **LLUVIA intelligence** (Memories, Muse, Journal
 > AI, search by meaning, writing style) and **celebrations** (surprise websites, voice greetings, virtual
 > gifts, gift ideas and history) and **billing** (Razorpay on the web, Google Play and App Store in the
-> apps, one account-wide Plus) are built on web and mobile. **No real AI, embedding or
+> apps, one account-wide Plus) and **advanced experiences** (time capsules, Together, rituals, Life Replay,
+> relationship recaps, memory books, slideshow videos) are built on web and mobile. **No real AI, embedding or
 > messaging, text-to-speech or payment provider has been called yet**: development uses clearly labelled
-> stand-ins, including a simulated checkout where no money moves. Time capsules are a later phase. The mobile app has not yet been run on a device. See
+> stand-ins, including a simulated checkout where no money moves. Phase 9 (production readiness) is next. The mobile app has not yet been run on a device. See
 > [STATUS.md](STATUS.md) for the exact, item-by-item state.
 
 ## Repository layout

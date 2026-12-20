@@ -455,6 +455,32 @@ function Wall({ c, wall, mode, onContribute }: { c: MessageWallComponent; wall: 
   );
 }
 
+function TogetherWall({ title, prompt, items, mode }: { title: string; prompt: string; items: WallMessage[]; mode: RenderMode }) {
+  return (
+    <Section label={title || "From all of us"}>
+      <Heading>{title || "From all of us"}</Heading>
+      {items.length === 0 ? (
+        <p className="mt-4" style={{ color: "var(--m-muted)" }}>
+          {mode === "public" ? "Nothing here yet." : `${prompt ? `“${prompt}” — ` : ""}people you invite add here; you approve each one.`}
+        </p>
+      ) : (
+        <ul className="mt-6 grid gap-4 text-left sm:grid-cols-2">
+          {items.map((w) => (
+            <li key={w.id} className="overflow-hidden rounded-xl" style={{ background: "var(--m-line)" }}>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {w.photo_url && <img src={w.photo_url} alt={`Photo from ${w.name}`} className="aspect-square w-full object-cover" loading="lazy" />}
+              <div className="px-4 py-3">
+                {w.message && <p className="whitespace-pre-line">{w.message}</p>}
+                <p className="mt-2 text-sm font-medium">— {w.name}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
 function formatLocal(local: string, tz: string) {
   const [d, t] = local.split("T");
   const [y, m, day] = d.split("-").map(Number);
@@ -614,7 +640,8 @@ function Block({ c, p }: { c: MomentComponent; p: RendererProps }) {
     case "quiz": return <Quiz c={c} onEvent={p.onEvent} />;
     case "treasure_hunt": return <TreasureHunt c={c} onEvent={p.onEvent} />;
     case "hidden_messages": return <Hidden c={c} />;
-    case "message_wall": return <Wall c={c} wall={p.wall ?? []} mode={p.mode} onContribute={p.onContribute} />;
+    case "message_wall": return <Wall c={c} wall={(p.wall ?? []).filter((w) => w.kind !== "together")} mode={p.mode} onContribute={p.onContribute} />;
+    case "together": return <TogetherWall title={c.title} prompt={c.prompt} items={(p.wall ?? []).filter((w) => w.kind === "together")} mode={p.mode} />;
     case "invitation": return <Invitation c={c} />;
     case "rsvp": return <Rsvp c={c} mode={p.mode} onContribute={p.onContribute} />;
     case "finale": return <Celebration title={c.title} text={c.text} effect={c.effect} big onShow={() => p.onEvent?.("finale")} />;

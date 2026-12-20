@@ -192,6 +192,40 @@ async def billing_lifecycle(session: AsyncSession, now: datetime) -> int:
     return n
 
 
+async def notify_unlocks(session: AsyncSession, now: datetime) -> int:
+    """Time capsules and letters to your future self that have opened: tell the owner once. Notifications never
+    contain the contents ("A letter to your future self is ready to open")."""
+    from app.models import JournalEntry, TimeCapsule
+    from app.services.flow import notify
+    n = 0
+    caps = (await session.scalars(select(TimeCapsule).where(
+        TimeCapsule.status == "sealed", TimeCapsule.deleted_at.is_(None), TimeCapsule.owner_notified_at.is_(None),
+        TimeCapsule.unlock_at <= now).limit(200))).all()
+    for c in caps:
+        body = ("It's open now. Share the link with " + (c.recipient_name or "them") + " if you haven't already."
+                if c.audience == "shared" else "It's open now.")
+        await notify(session, c.owner_id, "custom_reminder", f"Your time capsule “{c.title[:60]}” has opened", body,
+                     f"/app/capsules/{c.id}", push_body="A time capsule has opened.")
+        c.owner_notified_at = now
+        n += 1
+    letters = (await session.scalars(select(JournalEntry).where(
+        JournalEntry.entry_type == "future_letter", JournalEntry.deleted_at.is_(None),
+        JournalEntry.unlock_at.is_not(None), JournalEntry.unlock_at <= now,
+        JournalEntry.unlock_notified_at.is_(None)).limit(200))).all()
+    for e in letters:
+        await notify(session, e.owner_id, "journal_reminder", "A letter to your future self is ready to open", "",
+                     f"/app/journal?entry={e.id}")
+        e.unlock_notified_at = now
+        n += 1
+    await session.commit()
+    return n
+
+
+async def render_videos(session: AsyncSession, now: datetime) -> int:
+    from app.services.render import process_queue
+    return await process_queue(session)
+
+
 # Older name kept for callers and tests: subscription expiry is part of the billing lifecycle now.
 expire_cancelled_subscriptions = billing_lifecycle
 
@@ -208,6 +242,8 @@ JOBS: tuple[Job, ...] = (
     Job("purge_orphan_celebration_images", interval_seconds=6 * 60 * 60, run=purge_orphan_celebration_images),
     Job("prune_rate_limits", interval_seconds=60 * 60, run=prune_rate_limits),
     Job("billing_lifecycle", interval_seconds=15 * 60, run=billing_lifecycle),
+    Job("notify_unlocks", interval_seconds=5 * 60, run=notify_unlocks),
+    Job("render_videos", interval_seconds=60, run=render_videos),
 )
 
 

@@ -115,13 +115,37 @@ class MomentAssetOut(BaseModel):
 class ContributionOut(BaseModel):
     id: uuid.UUID
     component_id: str
-    kind: Literal["wall", "rsvp"]
+    kind: Literal["wall", "rsvp", "together"]
     name: str
     message: str
     rsvp_response: Literal["yes", "no", "maybe"] | None
     guests: int | None
     status: Literal["pending", "approved", "hidden", "received"]
     created_at: datetime
+    photo_url: str | None = None
+
+
+class InviteIn(BaseModel):
+    label: str = Field(default="", max_length=60)
+    days_valid: int = Field(default=14, ge=1, le=60)
+    max_uses: int = Field(default=50, ge=1, le=500)
+
+
+class InviteOut(BaseModel):
+    id: uuid.UUID
+    label: str
+    uses: int
+    max_uses: int
+    expires_at: datetime
+    revoked: bool
+    url: str | None = None  # only when just created: the token is stored hashed and can't be shown again
+
+
+class PublicTogetherOut(BaseModel):
+    page_title: str
+    section_title: str
+    prompt: str
+    from_name: str
 
 
 class ContributionUpdate(BaseModel):

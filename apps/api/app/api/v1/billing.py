@@ -53,7 +53,7 @@ async def _status(session: AsyncSession, profile: Profile) -> BillingStatusOut:
     usage.append(UsageLine(key="memories", label="Memories", used=int(m_used), limit=int(plan.limits.get("memories", 100)),
                            period="total"))
     media = await session.scalar(select(func.count()).select_from(MediaAsset).where(
-        MediaAsset.owner_id == owner, MediaAsset.kind.in_(("celebration_image", "audio")), MediaAsset.deleted_at.is_(None))) or 0
+        MediaAsset.owner_id == owner, MediaAsset.kind.in_(("celebration_image", "audio", "video")), MediaAsset.deleted_at.is_(None))) or 0
     usage.append(UsageLine(key="celebration_media", label="Photos and recordings for celebrations", used=int(media),
                            limit=int(plan.limits.get("celebration_media", 30)), period="total"))
     cards = await session.scalar(select(func.count()).select_from(MediaAsset).where(

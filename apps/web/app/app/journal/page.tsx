@@ -381,6 +381,9 @@ ${p.tags.join(" ")}`.toLowerCase().includes(needle)) continue;
         <nav aria-label="Journal tools" className="card space-y-1 p-3 text-sm">
           <Link href="/app/journal/moods" className="block rounded-md px-3 py-2 text-deep-burgundy hover:bg-soft-blush/60">Moods</Link>
           <Link href="/app/journal/reflect" className="block rounded-md px-3 py-2 text-deep-burgundy hover:bg-soft-blush/60">Reflect &amp; search by meaning</Link>
+          <Link href="/app/journal/replay" className="block rounded-md px-3 py-2 text-deep-burgundy hover:bg-soft-blush/60">Life Replay</Link>
+          <Link href="/app/journal/books" className="block rounded-md px-3 py-2 text-deep-burgundy hover:bg-soft-blush/60">Memory books</Link>
+          <Link href="/app/capsules" className="block rounded-md px-3 py-2 text-deep-burgundy hover:bg-soft-blush/60">Time capsules</Link>
           <Link href="/app/journal/vault" className="flex items-center gap-2 rounded-md px-3 py-2 text-deep-burgundy hover:bg-soft-blush/60">
             <Icons.lock className="h-4 w-4" />Private Vault {vault.unlocked ? "· unlocked" : ""}
           </Link>

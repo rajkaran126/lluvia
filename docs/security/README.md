@@ -113,6 +113,15 @@ credentials mode is off.
 - Card photo uploads: JPEG/PNG/WebP only, re-encoded (metadata stripped), per-plan count limit;
   a card may only reference its owner's images.
 
+## Advanced experiences (Phase 8)
+
+- Sealed capsule contents are withheld by the API and have no client RLS read policy; capsule links are 128-bit
+  random slugs and are removed when the capsule is deleted.
+- Together invite tokens are 192-bit random, stored only as SHA-256 hashes, expire, have a use cap and can be
+  revoked; contributions are rate limited, size-checked and re-encoded, and moderated before display.
+- Videos are type- and signature-checked and capped at 50 MB; slideshow rendering runs FFmpeg as a subprocess
+  with an argument list (no shell), a 5-minute timeout and only the owner's own media as input.
+
 ## Billing (Phase 7)
 
 - Paid status is granted only by the server after verification: Razorpay checkout signature (HMAC-SHA256 with

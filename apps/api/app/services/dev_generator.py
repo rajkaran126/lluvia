@@ -145,7 +145,7 @@ class DevGenerator:
             return {"greetings": [compose(ctx, i) for i in range(count)]}
         if req.task == "grammar":
             return {"text": _grammar(ctx.get("text", ""))}
-        if req.task in ("muse", "journal", "memory_proposal", "starters", "gift_ideas"):
+        if req.task in ("muse", "journal", "memory_proposal", "starters", "gift_ideas", "replay", "recap"):
             from app.services import dev_intelligence
             return getattr(dev_intelligence, req.task)(ctx)
         raise ProviderError(

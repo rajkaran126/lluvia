@@ -332,7 +332,7 @@ ok(await throws(() => db.query(`insert into public.gift_ideas (owner_id, title, 
 ok(await throws(() => db.query(`insert into public.digital_gifts (owner_id, kind, style, recipient_name, sender_name)
   values ($1, 'cash', 'x', 'A', 'B')`, [demo])), "digital gifts are virtual kinds only (no money)");
 ok(await throws(() => db.query(`insert into public.media_assets (owner_id, kind, mime_type, size_bytes, storage_path)
-  values ($1, 'video', 'video/mp4', 1, 'x')`, [demo])), "media kinds are a fixed list");
+  values ($1, 'hologram', 'video/mp4', 1, 'x')`, [demo])), "media kinds are a fixed list");
 await db.query(`insert into public.ai_actions (owner_id, kind, summary, payload) values ($1, 'create_surprise_page', 'Draft', '{}')`, [demo]);
 ok(true, "Muse can propose a surprise page draft");
 const pv = await one("select version from public.surprise_pages where id = $1", [pageId]);
@@ -376,5 +376,45 @@ ok((await one("select simulated from public.subscriptions where id = $1", [demoS
 await db.query(`delete from public.subscriptions where id = $1`, [demoSub]);
 ok((await one("select subscription_id from public.payments where provider_payment_id = 'pay_abc'")).subscription_id === null,
   "billing history outlives the subscription row");
+
+// ---- Phase 8: Advanced experiences -----------------------------------------
+const capId = (await one(`insert into public.time_capsules (owner_id, title, unlock_at, status, sealed_at)
+  values ($1, 'For 2030', now() + interval '1 year', 'sealed', now()) returning id`, [demo])).id;
+await db.query(`insert into public.time_capsule_items (capsule_id, owner_id, kind, body) values ($1, $2, 'note', 'secret words')`, [capId, demo]);
+const pg8 = (await one(`insert into public.surprise_pages (owner_id, title, template_key, doc) values ($1, 'T', 't', '{}') returning id`, [demo])).id;
+const invId = (await one(`insert into public.collaboration_invites (page_id, owner_id, token_hash, expires_at)
+  values ($1, $2, 'hash1', now() + interval '7 days') returning id`, [pg8, demo])).id;
+await db.query(`insert into public.surprise_contributions (page_id, owner_id, component_id, kind, name, status, invite_id)
+  values ($1, $2, 'tg', 'together', 'Dev', 'pending', $3)`, [pg8, demo, invId]);
+const ritId = (await one(`insert into public.relationship_rituals (owner_id, kind, title) values ($1, 'call', 'Sunday call') returning id`, [demo])).id;
+await db.query(`insert into public.ritual_logs (ritual_id, owner_id, done_on) values ($1, $2, current_date)`, [ritId, demo]);
+await db.query(`insert into public.life_replays (owner_id, year, title) values ($1, 2026, 'My year')`, [demo]);
+await db.query(`insert into public.memory_books (owner_id, title) values ($1, 'Our book')`, [demo]);
+await db.query(`insert into public.media_render_jobs (owner_id, input) values ($1, '{}')`, [demo]);
+for (const t of ["time_capsules", "relationship_rituals", "ritual_logs", "life_replays", "memory_books", "media_render_jobs"]) {
+  ok(await as(other, async () => (await one(`select count(*)::int n from public.${t}`)).n) === 0, `RLS: other user sees none of demo's ${t}`);
+  ok(await as(demo, async () => (await one(`select count(*)::int n from public.${t}`)).n) >= 1, `RLS: demo sees own ${t}`);
+}
+ok(await as(demo, async () => (await one("select count(*)::int n from public.time_capsule_items")).n) === 0,
+  "RLS: capsule contents are API-only, so a sealed capsule can't be read early through the database API");
+ok(await as(demo, async () => (await one("select count(*)::int n from public.collaboration_invites")).n) === 0,
+  "RLS: invite token hashes are API-only");
+ok(await throws(() => db.query(`insert into public.time_capsules (owner_id, title, unlock_at, status) values ($1, 'x', now(), 'sealed')`, [demo])),
+  "a sealed capsule records when it was sealed");
+ok(await throws(() => db.query(`insert into public.life_replays (owner_id, year, title) values ($1, 2026, 'Again')`, [demo])),
+  "one Life Replay per year");
+ok(await throws(() => db.query(`insert into public.relationship_rituals (owner_id, kind, title) values ($1, 'streak', 'x')`, [demo])),
+  "ritual kinds are a fixed list");
+ok(await throws(() => db.query(`insert into public.surprise_contributions (page_id, owner_id, component_id, kind, name, status)
+  values ($1, $2, 'x', 'spam', 'A', 'pending')`, [pg8, demo])), "contribution kinds are a fixed list");
+await db.query(`insert into public.media_assets (owner_id, kind, mime_type, size_bytes, storage_path) values ($1, 'video', 'video/mp4', 1, 'v')`, [demo]);
+ok(true, "short videos are a media kind");
+await db.query("delete from public.time_capsules where id = $1", [capId]);
+ok((await one("select count(*)::int n from public.time_capsule_items where capsule_id = $1", [capId])).n === 0,
+  "deleting a capsule deletes its contents");
+const pl8 = await one("select limits from public.subscription_plans where code = 'plus'");
+const fr8 = await one("select limits from public.subscription_plans where code = 'free'");
+ok(fr8.limits.time_capsules === 0 && pl8.limits.time_capsules === 50 && fr8.limits.memory_books === 1
+  && pl8.limits.video_renders_per_month === 5, "Phase 8 plan limits");
 
 console.log(process.exitCode ? "\nDatabase checks FAILED." : "\nAll database checks passed.");

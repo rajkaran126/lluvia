@@ -1,6 +1,6 @@
 # LLUVIA — implementation status
 
-Last updated: 2026-12-18 · Build phase: **7 (Monetisation: billing, entitlements, premium templates)**
+Last updated: 2026-12-20 · Build phase: **8 (Advanced experiences: capsules, Together, rituals, Life Replay, memory books)**
 
 Legend:
 - ✅ **Done**: built and verified as described in the notes column.
@@ -203,11 +203,29 @@ device or an app store yet. See [Known limitations](#known-limitations).
 | Mobile | Plan & billing screen (store purchase, restore, manage, usage, history) | 🟡 | Typecheck and Metro bundles. **Not run on a device**; store purchasing needs a development/store build |
 | Gift orders | Real-money gifting (`gift_orders`) | ⬜ | Deliberately not built: stays disabled until commercial agreements and provider integrations exist (spec §27) |
 
+## Phase 8 — Advanced experiences
+
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| Data | Migration `20261220000001_advanced.sql` | ✅ | Time capsules and items, Together invites, rituals and logs, Life Replays, memory books, media render jobs; video media kind; letter unlock-notice column. `pnpm db:check` passes (170), incl. capsule contents and invite hashes unreadable by clients |
+| API | Tests | ✅ | 194 API tests in total; 11 for Phase 8 |
+| Capsules | Time capsules (private or shared link): letters, photos, recordings, short videos, memories; seal; opening reminders | ✅ | Plus, 50 capsules. Sealed contents withheld by the API from everyone until the opening time — a server rule, **not** cryptographic time-locking, and the UI says so. Opening notices never include contents |
+| Letters | Letters to your future self: "ready to open" notice | ✅ | Built on Phase 3's sealed letters (still a server rule, not a time-lock). Notice sent once, no contents |
+| On This Day | Resurfacing with per-entry and per-date exclusions | ✅ | From Phase 3 (unchanged) |
+| Together | Invite people to add messages and photos to a surprise page | ✅ | Plus. Hashed, expiring, revocable invite links; works on drafts; rate limited; photos re-encoded; owner approves each contribution; new "From all of us" section. Group creation beyond contributions (co-editing) isn't built |
+| Rituals | Recurring relationship rituals | ✅ | Plus (repeating reminders). Weekly days / monthly / yearly via Flow; pause, resume, mark done with a note; no streaks |
+| Replay | Life Replay (yearly) | 🔌 | Plus. Suggestions from favourites/photos/travel/gratitude/tags; the person chooses; Vault and sealed letters excluded. Recap, timeline and photo-scrapbook views; print/PDF; turn into a memory book. Optional story follows Journal AI rules — **written by the development stand-in here, never by a real model** |
+| Recaps | Yearly relationship recaps | 🔌 | Every plan: memories, greetings, surprise pages, gifts and rituals with one person (never the diary). Optional story (Plus) uses only memories AI may use — development stand-in only so far |
+| Books | Personal memory books | ✅ | Chapters by month or from a Life Replay, editable titles, reorder/remove, covers, colours, photo layouts, print/save as PDF via the browser (**no server-side PDF engine**). Free 1 book/20 entries; Plus 20/500 + extra covers and layouts |
+| Video | Slideshow videos (FFmpeg) | 🔌 | Plus, 5 a month, refunded on failure; rendered by the worker. **FFmpeg isn't installed on this machine, so the feature reports itself unavailable here; rendering was tested with a simulated FFmpeg run only** |
+| Video | Short video uploads in capsules | ✅ | MP4/MOV/WebM, ≤ 2 min, ≤ 50 MB, signature-checked; not transcoded. Diary entries still don't take video |
+| Web | Capsules (+ shared page), Together (editor invites + contributor page), rituals, recap, Life Replay, memory books (+ print), slideshows | 🟡 | Typecheck and production build pass. Checked in the browser in demo mode (on a simulated Plus subscription): create a capsule, add a letter, seal it (contents then hidden); Life Replay choose → save → recap view → "Make a memory book" → book renders; add a weekly ritual. **Not clicked through:** Together contributor page, shared capsule link, recap page, slideshows (FFmpeg absent), book editing and printing — these are covered by API tests only |
+| Mobile | Capsules (create, add letter/photo/video/recording/memory, seal, open), rituals, recap, memory books (read) | 🟡 | Typecheck and Metro bundles; **not run on a device**. Life Replay, book editing/PDF, Together invites and slideshows are web-only; videos in opened capsules play on the web |
+
 ## Later phases (not started)
 
 | Phase | Scope |
 | --- | --- |
-| 8 | Time capsules, collaborative celebrations (Together), rituals, relationship recaps, Life Replay, memory books |
 | 9 | Production readiness: security and Vault review, device testing, monitoring, deployment |
 
 ## Known limitations

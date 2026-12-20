@@ -3,7 +3,7 @@
 The user-facing policy is `apps/web/app/privacy/page.tsx`, a **draft** not yet reviewed by
 counsel. This page records the engineering commitments the code must keep.
 
-## What is stored (Phases 1–7)
+## What is stored (Phases 1–8)
 
 | Data | Where | Notes |
 | --- | --- | --- |
@@ -118,6 +118,19 @@ Everything above is removed on sign-out, and the phone's Journal privacy screen 
 - **Journal AI** needs the global setting *and* a per-entry opt-in, both off by default. Turning the
   global setting off deletes every diary search index for the account; turning an entry's opt-in off
   deletes that entry's index. Sealed letters are never read by AI.
+
+## Advanced experiences rules (Phase 8)
+
+- **Time capsules stay closed** until their opening time, even to their owner, through the API. Because this
+  is a server rule rather than encryption, the app says that someone with database access could read them.
+  Opening notifications never include the contents.
+- **Together invitations** are links you hand out; contributors give a name and what they choose to share.
+  Their photos have location data removed, and nothing appears until the page owner approves it.
+- **Life Replay, recaps and memory books only use what you choose.** Vault entries and unopened letters are
+  never suggested or included. Recaps use what you saved about a person, never the diary. Generated stories
+  are optional, labelled, and follow Journal AI's per-entry permissions.
+- **Rituals** have no streaks or "you missed it" messages.
+- **Export** includes capsules (opened or not), rituals, replays, books and slideshow videos.
 
 ## Billing rules (Phase 7)
 

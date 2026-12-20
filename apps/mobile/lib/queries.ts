@@ -20,6 +20,11 @@ export const keys = {
   giftStatus: ["celebrations", "gift-status"] as const,
   gifts: ["celebrations", "gifts"] as const,
   giftIdeas: (status?: string) => ["celebrations", "gift-ideas", status ?? ""] as const,
+  advanced: ["advanced"] as const,
+  capsules: ["advanced", "capsules"] as const,
+  capsule: (id: string) => ["advanced", "capsule", id] as const,
+  rituals: (contactId?: string) => ["advanced", "rituals", contactId ?? ""] as const,
+  books: ["advanced", "books"] as const,
   muse: ["muse"] as const,
   museConversations: ["muse", "conversations"] as const,
   museConversation: (id: string) => ["muse", "conversation", id] as const,
@@ -176,4 +181,15 @@ export function invalidateCelebrations(qc: QueryClient) {
     qc.invalidateQueries({ queryKey: keys.celebrations }),
     qc.invalidateQueries({ queryKey: keys.entitlements }),
   ]);
+}
+
+// --- Phase 8 ------------------------------------------------------------------------------------
+export const useCapsules = () => useQuery({ queryKey: keys.capsules, queryFn: api.capsules.list });
+export const useCapsule = (id: string | undefined) =>
+  useQuery({ queryKey: keys.capsule(id ?? ""), queryFn: () => api.capsules.get(id!), enabled: Boolean(id) });
+export const useRituals = (contactId?: string) =>
+  useQuery({ queryKey: keys.rituals(contactId), queryFn: () => api.rituals.list(contactId) });
+export const useBooks = () => useQuery({ queryKey: keys.books, queryFn: api.books.list });
+export function invalidateAdvanced(qc: QueryClient) {
+  return qc.invalidateQueries({ queryKey: keys.advanced });
 }

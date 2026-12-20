@@ -61,6 +61,7 @@ export function routeForLink(link: string | null): Href | null {
   if (path === "/app/journal" && /^[0-9a-f-]{36}$/.test(params.entry ?? "")) {
     return { pathname: "/journal/[id]", params: { id: params.entry } };
   }
+  if (path.startsWith("/app/journal/books")) return "/books";
   if (path.startsWith("/app/journal")) return "/journal";
   if (path.startsWith("/app/memories")) return "/memories";
   if (path.startsWith("/app/muse")) return "/muse";
@@ -69,6 +70,10 @@ export function routeForLink(link: string | null): Href | null {
   if (path.startsWith("/app/moments")) return "/moments";
   if (path.startsWith("/app/gifts")) return "/gifts";
   if (path.startsWith("/app/settings/billing")) return "/billing";
+  const cap = path.match(/^\/app\/capsules\/([0-9a-f-]{36})$/);
+  if (cap) return { pathname: "/capsules/[id]", params: { id: cap[1] } };
+  if (path.startsWith("/app/capsules")) return "/capsules";
+  if (path.startsWith("/app/rituals")) return "/rituals";
   if (path.startsWith("/app/circle")) return "/circle";
   return null;
 }

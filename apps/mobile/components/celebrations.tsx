@@ -17,6 +17,11 @@ export async function pickAndUploadPhoto(): Promise<MomentAsset | null> {
   return api.moments.uploadPhoto(form);
 }
 
+const KIND: Record<string, string> = { note: "letter", photo: "photo", audio: "recording", video: "video", memory: "memory" };
+/** "1 letter, 2 photos" — what's inside a time capsule, without showing it. */
+export const describeSummary = (s: Record<string, number | undefined>) =>
+  Object.entries(s).filter(([, n]) => n).map(([k, n]) => `${n} ${KIND[k] ?? k}${n === 1 ? "" : "s"}`).join(", ") || "Empty";
+
 /** The system share sheet with a link. LLUVIA sends nothing itself. */
 export function shareLink(url: string, message: string) {
   return Share.share({ message: `${message} ${url}`, url }).catch(() => undefined);

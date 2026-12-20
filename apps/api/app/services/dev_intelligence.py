@@ -346,3 +346,33 @@ def gift_ideas(ctx: dict) -> dict:
     ideas = gift_catalog.suggest(ctx.get("occasion"), ctx.get("budget"), list(ctx.get("interests") or []),
                                  {g.lower() for g in ctx.get("given") or []}, limit=5)
     return {"ideas": [{"title": i.title, "why": i.why, "price_band": i.band} for i in ideas]}
+
+
+def replay(ctx: dict) -> dict:
+    """Development stand-in for a Life Replay story: a fixed summary built from what was chosen (not AI)."""
+    entries, mems = ctx.get("entries") or [], ctx.get("memories") or []
+    titles = [e["title"] for e in entries if e.get("title")][:4]
+    parts = [f"In {ctx.get('year')}, you chose {len(entries)} diary entr{'y' if len(entries) == 1 else 'ies'} and "
+             f"{len(mems)} memor{'y' if len(mems) == 1 else 'ies'} to remember the year by."]
+    if titles:
+        parts.append("Among them: " + "; ".join(titles) + ".")
+    if mems:
+        parts.append("Memories you kept: " + "; ".join(m["title"] for m in mems[:4]) + ".")
+    return {"narrative": "\n\n".join(parts)}
+
+
+def recap(ctx: dict) -> dict:
+    """Development stand-in for a relationship recap story (not AI)."""
+    name, year = ctx.get("name") or "them", ctx.get("year")
+    bits = [f"Your {year} with {name}:"]
+    if ctx.get("greetings_written"):
+        bits.append(f"you wrote {ctx['greetings_written']} greeting{'s' if ctx['greetings_written'] != 1 else ''}")
+    if ctx.get("gifts_given"):
+        bits.append(f"gave {ctx['gifts_given']} gift{'s' if ctx['gifts_given'] != 1 else ''}")
+    if ctx.get("rituals_done"):
+        bits.append(f"kept your ritual {ctx['rituals_done']} time{'s' if ctx['rituals_done'] != 1 else ''}")
+    story = bits[0] + " " + (", ".join(bits[1:]) + "." if len(bits) > 1 else "nothing recorded yet.")
+    mems = ctx.get("shared_memories") or []
+    if mems:
+        story += "\n\nMoments you saved: " + "; ".join(m["title"] for m in mems[:4]) + "."
+    return {"story": story}

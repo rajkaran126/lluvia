@@ -222,12 +222,27 @@ def public_state(page: SurprisePage, token: str | None, now: datetime | None = N
     return "open"
 
 
-async def approved_wall(session: AsyncSession, page_id: uuid.UUID) -> list[dict]:
+async def approved_wall(session: AsyncSession, page_id: uuid.UUID, base_url: str = "") -> list[dict]:
+    """Approved message-wall posts and Together contributions (with signed photo URLs)."""
     rows = (await session.scalars(select(SurpriseContribution).where(
-        SurpriseContribution.page_id == page_id, SurpriseContribution.kind == "wall",
-        SurpriseContribution.status == "approved").order_by(SurpriseContribution.created_at).limit(200))).all()
-    return [{"id": str(r.id), "component_id": r.component_id, "name": r.name, "message": r.message,
-             "created_at": r.created_at.isoformat()} for r in rows]
+        SurpriseContribution.page_id == page_id, SurpriseContribution.kind.in_(("wall", "together")),
+        SurpriseContribution.status == "approved").order_by(SurpriseContribution.created_at).limit(300))).all()
+    out = []
+    store = None
+    for r in rows:
+        photo = None
+        if r.asset_id:
+            a = await session.get(MediaAsset, r.asset_id)
+            if a is not None and a.deleted_at is None:
+                store = store or get_media_store(CELEBRATION_BUCKET)
+                photo = await store.signed_url(a.storage_path, base_url)
+        out.append({"id": str(r.id), "component_id": r.component_id, "kind": r.kind, "name": r.name,
+                    "message": r.message, "photo_url": photo, "created_at": r.created_at.isoformat()})
+    return out
+
+
+def invite_hash(token: str) -> str:
+    return hashlib.sha256(f"together:{token}".encode()).hexdigest()
 
 
 def tracking_refused(request: Request) -> bool:

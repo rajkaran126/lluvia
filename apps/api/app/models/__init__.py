@@ -391,6 +391,7 @@ class JournalEntry(Base):
     letter_recipient_label: Mapped[str | None] = mapped_column(Text)
     unlock_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     exclude_from_resurfacing: Mapped[bool] = mapped_column(Boolean, default=False)
+    unlock_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # Phase 8
     ai_allowed: Mapped[bool] = mapped_column(Boolean, default=False)
     is_vault: Mapped[bool] = mapped_column(Boolean, default=False)
     vault_ciphertext: Mapped[str | None] = mapped_column(Text)
@@ -883,6 +884,8 @@ class SurprisePage(Base):
 
 class SurpriseContribution(Base):
     __tablename__ = "surprise_contributions"
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("media_assets.id", ondelete="SET NULL"))
+    invite_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("collaboration_invites.id", ondelete="SET NULL"))
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     page_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("surprise_pages.id", ondelete="CASCADE"), index=True)
     owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"))
@@ -1033,3 +1036,132 @@ class Payment(Base):
     simulated: Mapped[bool] = mapped_column(Boolean, default=False)
     paid_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+
+# ---------------------------------------------------------------------------
+# Phase 8: Advanced experiences (migration 20261220000001_advanced.sql)
+# ---------------------------------------------------------------------------
+class TimeCapsule(Base):
+    __tablename__ = "time_capsules"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(Text)
+    audience: Mapped[str] = mapped_column(Text, default="private")
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("contacts.id", ondelete="SET NULL"))
+    recipient_name: Mapped[str | None] = mapped_column(Text)
+    sender_name: Mapped[str | None] = mapped_column(Text)
+    theme: Mapped[str] = mapped_column(Text, default="pearl")
+    unlock_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    timezone: Mapped[str] = mapped_column(Text, default="Asia/Kolkata")
+    status: Mapped[str] = mapped_column(Text, default="draft")
+    sealed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    public_slug: Mapped[str | None] = mapped_column(Text, unique=True)
+    owner_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    opened_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TimeCapsuleItem(Base):
+    __tablename__ = "time_capsule_items"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    capsule_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("time_capsules.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text, default="")
+    body: Mapped[str] = mapped_column(Text, default="")
+    asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("media_assets.id", ondelete="SET NULL"))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CollaborationInvite(Base):
+    __tablename__ = "collaboration_invites"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    page_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("surprise_pages.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"))
+    token_hash: Mapped[str] = mapped_column(Text, unique=True)
+    label: Mapped[str] = mapped_column(Text, default="")
+    max_uses: Mapped[int] = mapped_column(Integer, default=50)
+    uses: Mapped[int] = mapped_column(Integer, default=0)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RelationshipRitual(Base):
+    __tablename__ = "relationship_rituals"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("contacts.id", ondelete="CASCADE"))
+    kind: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
+    note: Mapped[str] = mapped_column(Text, default="")
+    job_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("scheduled_jobs.id", ondelete="SET NULL"))
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    last_done_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class RitualLog(Base):
+    __tablename__ = "ritual_logs"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    ritual_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("relationship_rituals.id", ondelete="CASCADE"), index=True)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"))
+    done_on: Mapped[date] = mapped_column(Date)
+    note: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class LifeReplay(Base):
+    __tablename__ = "life_replays"
+    __table_args__ = (UniqueConstraint("owner_id", "year"),)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    year: Mapped[int] = mapped_column(Integer)
+    title: Mapped[str] = mapped_column(Text)
+    intro: Mapped[str] = mapped_column(Text, default="")
+    entry_ids: Mapped[list[uuid.UUID]] = mapped_column(UuidList, default=list)
+    memory_ids: Mapped[list[uuid.UUID]] = mapped_column(UuidList, default=list)
+    narrative: Mapped[str] = mapped_column(Text, default="")
+    narrative_provider: Mapped[str | None] = mapped_column(Text)
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MemoryBook(Base):
+    __tablename__ = "memory_books"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    title: Mapped[str] = mapped_column(Text)
+    subtitle: Mapped[str] = mapped_column(Text, default="")
+    cover: Mapped[str] = mapped_column(Text, default="classic")
+    theme: Mapped[str] = mapped_column(Text, default="rose")
+    layout: Mapped[str] = mapped_column(Text, default="single")
+    include_photos: Mapped[bool] = mapped_column(Boolean, default=True)
+    chapters: Mapped[list] = mapped_column(JsonDoc, default=list)
+    source: Mapped[str] = mapped_column(Text, default="manual")
+    version: Mapped[int] = mapped_column(Integer, default=1)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class MediaRenderJob(Base):
+    __tablename__ = "media_render_jobs"
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    owner_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("profiles.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(Text, default="slideshow")
+    title: Mapped[str] = mapped_column(Text, default="")
+    input: Mapped[dict] = mapped_column(JsonDoc)
+    status: Mapped[str] = mapped_column(Text, default="queued")
+    output_asset_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, ForeignKey("media_assets.id", ondelete="SET NULL"))
+    error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

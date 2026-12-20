@@ -36,6 +36,7 @@ const BLANK: Record<MomentComponentType, Record<string, unknown>> = {
   treasure_hunt: { title: "Treasure hunt", steps: [{ clue: "Your first clue", answer: "", hint: "" }], final_text: "You found it!" },
   hidden_messages: { title: "Tap to open", items: [{ label: "A secret", message: "Write something here." }] },
   message_wall: { title: "Leave a message", prompt: "" },
+  together: { title: "From all of us", prompt: "Add a wish and a photo" },
   invitation: { title: "You're invited", starts_at: null, timezone: "Asia/Kolkata", venue: "", details: "", dress_code: "", map_url: null },
   rsvp: { title: "Will you join us?", question: "", deadline: null, ask_guests: true, max_guests: 4 },
   finale: { title: "Surprise!", text: "", effect: "confetti" },
@@ -61,6 +62,8 @@ const SPECS: Partial<Record<MomentComponentType, Spec[]>> = {
   treasure_hunt: [{ key: "title", label: "Title", max: 80 }, { key: "final_text", label: "When they finish", max: 500, multiline: true }],
   hidden_messages: [{ key: "title", label: "Title", max: 80 }],
   message_wall: [{ key: "title", label: "Title", max: 80 }, { key: "prompt", label: "Prompt", max: 200 }],
+  together: [{ key: "title", label: "Title", max: 80 }, { key: "prompt", label: "What to ask people for", max: 200,
+    hint: "People add with an invite link made on the web (LLUVIA Plus); you approve each one." }],
   invitation: [{ key: "title", label: "Title", max: 80 },
     { key: "starts_at", label: "Date and time (YYYY-MM-DDTHH:MM)", max: 16, hint: "Local time where it happens, e.g. 2027-01-31T19:30" },
     { key: "timezone", label: "Timezone", max: 64, hint: "e.g. Asia/Kolkata" }, { key: "venue", label: "Where", max: 200, multiline: true },
@@ -456,8 +459,8 @@ export default function MomentEditorScreen() {
                 {r.message ? <Text style={formStyles.body}>{r.message}</Text> : null}
                 <Text style={formStyles.muted}>{r.kind === "rsvp" ? "RSVP (only you see it)" : r.status === "pending" ? "Waiting for approval" : r.status === "approved" ? "Shown on the page" : "Hidden"}</Text>
                 <View style={{ flexDirection: "row", gap: 18 }}>
-                  {r.kind === "wall" && r.status !== "approved" && <Pressable onPress={() => moderate.mutate({ cid: r.id, status: "approved" })} accessibilityRole="button"><Text style={formStyles.link}>Approve</Text></Pressable>}
-                  {r.kind === "wall" && r.status === "approved" && <Pressable onPress={() => moderate.mutate({ cid: r.id, status: "hidden" })} accessibilityRole="button"><Text style={formStyles.link}>Hide</Text></Pressable>}
+                  {r.kind !== "rsvp" && r.status !== "approved" && <Pressable onPress={() => moderate.mutate({ cid: r.id, status: "approved" })} accessibilityRole="button"><Text style={formStyles.link}>Approve</Text></Pressable>}
+                  {r.kind !== "rsvp" && r.status === "approved" && <Pressable onPress={() => moderate.mutate({ cid: r.id, status: "hidden" })} accessibilityRole="button"><Text style={formStyles.link}>Hide</Text></Pressable>}
                   <Pressable onPress={() => moderate.mutate({ cid: r.id, status: "delete" })} accessibilityRole="button" accessibilityLabel={`Delete from ${r.name}`}><Text style={formStyles.danger}>Delete</Text></Pressable>
                 </View>
               </Card>

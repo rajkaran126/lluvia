@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,7 +19,7 @@ from app.core.errors import ApiError
 from app.models import DigitalGift, MediaAsset, Profile, SurpriseContribution, SurprisePage, VoiceGreeting, utcnow
 from app.schemas.celebrations import (
     PublicContributionIn, PublicContributionOut, PublicEventIn, PublicGiftOut, PublicMomentMeta, PublicMomentOut,
-    PublicUnlockIn, PublicUnlockOut,
+    PublicTogetherOut, PublicUnlockIn, PublicUnlockOut,
 )
 from app.services import moments as svc
 from app.services.media import get_media_store
@@ -52,7 +52,7 @@ async def _open_payload(session: AsyncSession, page: SurprisePage, request: Requ
         state="open", title=page.title if preview else (page.share_title or "A surprise for you"), theme=page.theme,
         doc=doc.model_dump(mode="json"),
         media=await svc.media_urls(session, page.owner_id, doc, str(request.base_url)),
-        wall=await svc.approved_wall(session, page.id), analytics_notice=page.analytics_enabled and not preview,
+        wall=await svc.approved_wall(session, page.id, str(request.base_url)), analytics_notice=page.analytics_enabled and not preview,
         preview=preview)
 
 
@@ -215,3 +215,81 @@ async def gift_opened(slug: str, request: Request, session: AsyncSession = Depen
         gift.opened_at = utcnow()
         await session.commit()
     return Response(status_code=204, headers=NO_INDEX)
+
+
+# ---------------------------------------------------------------------------
+# Together (Phase 8): people the owner invited add messages and photos. Nothing appears until the owner
+# approves it. Works while the page is still a draft, so a group surprise can be built before it's shared.
+# ---------------------------------------------------------------------------
+async def _invite(session: AsyncSession, token: str):
+    from app.models import CollaborationInvite
+    inv = None
+    if 20 <= len(token) <= 80:
+        inv = await session.scalar(select(CollaborationInvite).where(CollaborationInvite.token_hash == svc.invite_hash(token)))
+    if inv is None or inv.revoked_at is not None or inv.expires_at <= utcnow() or inv.uses >= inv.max_uses:
+        raise ApiError(404, "not_found", "This invitation isn't valid any more. Ask the person who sent it for a new link.")
+    page = await session.get(SurprisePage, inv.page_id)
+    if page is None or page.deleted_at is not None or not await _owner_active(session, page.owner_id):
+        raise ApiError(404, "not_found", "This invitation isn't valid any more.")
+    return inv, page
+
+
+def _together_section(page: SurprisePage):
+    doc = validate_doc(page.doc)
+    return next((c for c in doc.components if c.type == "together"), None)
+
+
+@router.get("/together/{token}", response_model=PublicTogetherOut)
+async def together_info(token: str, response: Response, session: AsyncSession = Depends(get_session)):
+    _headers(response)
+    inv, page = await _invite(session, token)
+    owner = await session.get(Profile, page.owner_id)
+    sec = _together_section(page)
+    return PublicTogetherOut(page_title=page.share_title or "A surprise", section_title=sec.title if sec else "From all of us",
+                             prompt=sec.prompt if sec else "", from_name=(owner.display_name or "").split(" ")[0] if owner else "")
+
+
+@router.post("/together/{token}", response_model=PublicContributionOut, status_code=201)
+async def together_contribute(token: str, request: Request, response: Response,
+                              name: str = Form(min_length=1, max_length=60), message: str = Form(default="", max_length=500),
+                              website: str = Form(default="", max_length=200), file: UploadFile | None = File(default=None),
+                              session: AsyncSession = Depends(get_session)):
+    from app.api.v1.moments import MAX_PHOTO_BYTES, media_count
+    from app.services.media import PHOTO_TYPES, process_photo
+    _headers(response)
+    inv, page = await _invite(session, token)
+    if website:  # honeypot
+        return PublicContributionOut(status="pending", message="Thank you!")
+    name, message = _clean(name), _clean(message)
+    if not name or (not message and file is None):
+        raise ApiError(422, "validation_failed", "Add your name and a message or a photo.")
+    await svc.rate_limit(session, f"together:{page.id}:{svc.client_key(request)}", 6, 3600,
+                         "You've added several things already. Try again later.")
+    total = await session.scalar(select(func.count()).select_from(SurpriseContribution).where(
+        SurpriseContribution.page_id == page.id)) or 0
+    if total >= svc.MAX_CONTRIBUTIONS_PER_PAGE:
+        raise ApiError(409, "full", "This page isn't accepting more.")
+    asset_id = None
+    if file is not None:
+        if (file.content_type or "") not in PHOTO_TYPES:
+            raise ApiError(422, "unsupported_file", "Use a JPEG, PNG, WebP or HEIC photo.")
+        raw = await file.read(MAX_PHOTO_BYTES + 1)
+        if len(raw) > MAX_PHOTO_BYTES:
+            raise ApiError(413, "file_too_large", "Photos can be up to 15 MB.")
+        used, limit = await media_count(session, page.owner_id)
+        if used >= limit:
+            raise ApiError(409, "media_limit_reached", "This page can't take more photos right now. You can still send a message.")
+        photo = process_photo(raw)  # re-encoded: location and camera details removed
+        asset_id = uuid.uuid4()
+        path = f"{page.owner_id}/celebrations/{asset_id}"
+        await get_media_store(svc.CELEBRATION_BUCKET).put(path, photo.data, photo.mime_type)
+        session.add(MediaAsset(id=asset_id, owner_id=page.owner_id, kind="celebration_image", mime_type=photo.mime_type,
+                               size_bytes=len(photo.data), storage_path=path, width=photo.width, height=photo.height,
+                               created_at=utcnow()))
+    sec = _together_section(page)
+    session.add(SurpriseContribution(page_id=page.id, owner_id=page.owner_id, component_id=sec.id if sec else "together",
+                                     kind="together", name=name[:60], message=message[:500], status="pending",
+                                     asset_id=asset_id, invite_id=inv.id))
+    inv.uses += 1
+    await session.commit()
+    return PublicContributionOut(status="pending", message="Thank you! It'll appear once it's approved.")

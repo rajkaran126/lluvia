@@ -157,6 +157,10 @@ export default function ContactScreen() {
             <Text style={formStyles.link}>Make a surprise page</Text></Pressable>
           <Pressable onPress={() => router.push({ pathname: "/gifts/new", params: { contact: c.id } })} accessibilityRole="button">
             <Text style={formStyles.link}>Send a virtual gift</Text></Pressable>
+          <Pressable onPress={() => router.push({ pathname: "/rituals", params: { contact: c.id } })} accessibilityRole="button">
+            <Text style={formStyles.link}>Rituals</Text></Pressable>
+          <Pressable onPress={() => router.push({ pathname: "/recap", params: { contact: c.id } })} accessibilityRole="button">
+            <Text style={formStyles.link}>Year recap</Text></Pressable>
         </View>
 
         <Card style={{ gap: 8 }}>

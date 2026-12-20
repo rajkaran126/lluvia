@@ -1,4 +1,25 @@
 import type {
+  BookIn,
+  BookRender,
+  BookUpdate,
+  CapsuleIn,
+  CapsuleItemIn,
+  CapsuleUpdate,
+  LifeReplay,
+  MemoryBook,
+  PublicCapsule,
+  PublicTogether,
+  RecapStory,
+  RelationshipRecap,
+  ReplayCandidates,
+  ReplayNarrative,
+  ReplaySummary,
+  Ritual,
+  RitualIn,
+  Slideshow,
+  SlideshowStatus,
+  TimeCapsule,
+  TogetherInvite,
   BillingPayment,
   BillingReceipt,
   BillingStatus,
@@ -488,6 +509,60 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
       /** `form` must contain a `file` field. Photos are re-encoded on the server (location data removed). */
       uploadPhoto: (form: FormData) => request<MomentAsset>("POST", "/moments/photos", form),
       removePhoto: (assetId: string) => request<void>("DELETE", `/moments/photos/${id(assetId)}`),
+      photos: () => request<MomentAsset[]>("GET", "/moments/photos"),
+      invites: (pageId: string) => request<TogetherInvite[]>("GET", `/moments/${id(pageId)}/invites`),
+      /** The returned `url` is shown once; LLUVIA keeps only a hash of it. */
+      createInvite: (pageId: string, body: { label?: string; days_valid?: number; max_uses?: number }) =>
+        request<TogetherInvite>("POST", `/moments/${id(pageId)}/invites`, body),
+      revokeInvite: (pageId: string, inviteId: string) => request<void>("DELETE", `/moments/${id(pageId)}/invites/${id(inviteId)}`),
+    },
+    capsules: {
+      list: () => request<TimeCapsule[]>("GET", "/capsules"),
+      get: (capsuleId: string) => request<TimeCapsule>("GET", `/capsules/${id(capsuleId)}`),
+      create: (body: CapsuleIn) => request<TimeCapsule>("POST", "/capsules", body),
+      update: (capsuleId: string, patch: CapsuleUpdate) => request<TimeCapsule>("PATCH", `/capsules/${id(capsuleId)}`, patch),
+      addItem: (capsuleId: string, body: CapsuleItemIn) => request<TimeCapsule>("POST", `/capsules/${id(capsuleId)}/items`, body),
+      /** `form`: file (MP4/MOV/WebM, ≤ 50 MB, ≤ 2 min), title?, duration_ms?. */
+      addVideo: (capsuleId: string, form: FormData) => request<TimeCapsule>("POST", `/capsules/${id(capsuleId)}/video`, form),
+      removeItem: (capsuleId: string, itemId: string) => request<TimeCapsule>("DELETE", `/capsules/${id(capsuleId)}/items/${id(itemId)}`),
+      /** After sealing nothing can be changed, and the contents stay hidden (even from you) until the opening time. */
+      seal: (capsuleId: string) => request<TimeCapsule>("POST", `/capsules/${id(capsuleId)}/seal`),
+      remove: (capsuleId: string) => request<void>("DELETE", `/capsules/${id(capsuleId)}`),
+    },
+    rituals: {
+      list: (contactId?: string) => request<Ritual[]>("GET", `/rituals${queryString({ contact_id: contactId })}`),
+      create: (body: RitualIn) => request<Ritual>("POST", "/rituals", body),
+      update: (ritualId: string, patch: { version: number; title?: string; note?: string; active?: boolean }) =>
+        request<Ritual>("PATCH", `/rituals/${id(ritualId)}`, patch),
+      done: (ritualId: string, note = "", doneOn?: string) =>
+        request<Ritual>("POST", `/rituals/${id(ritualId)}/done`, { note, done_on: doneOn ?? null }),
+      remove: (ritualId: string) => request<void>("DELETE", `/rituals/${id(ritualId)}`),
+    },
+    replay: {
+      list: () => request<ReplaySummary[]>("GET", "/replay"),
+      candidates: (year: number) => request<ReplayCandidates>("GET", `/replay/${year}/candidates`),
+      get: (year: number) => request<LifeReplay>("GET", `/replay/${year}`),
+      save: (year: number, body: { title: string; intro?: string; entry_ids: string[]; memory_ids: string[]; version?: number }) =>
+        request<LifeReplay>("PUT", `/replay/${year}`, body),
+      remove: (year: number) => request<void>("DELETE", `/replay/${year}`),
+      narrative: (year: number) => request<ReplayNarrative>("POST", `/replay/${year}/narrative`),
+      toBook: (year: number) => request<MemoryBook>("POST", `/replay/${year}/book`),
+      recap: (contactId: string, year?: number) => request<RelationshipRecap>("GET", `/contacts/${id(contactId)}/recap${queryString({ year })}`),
+      recapStory: (contactId: string, year?: number) => request<RecapStory>("POST", `/contacts/${id(contactId)}/recap/story${queryString({ year })}`),
+    },
+    books: {
+      list: () => request<MemoryBook[]>("GET", "/books"),
+      get: (bookId: string) => request<MemoryBook>("GET", `/books/${id(bookId)}`),
+      create: (body: BookIn) => request<MemoryBook>("POST", "/books", body),
+      update: (bookId: string, patch: BookUpdate) => request<MemoryBook>("PATCH", `/books/${id(bookId)}`, patch),
+      remove: (bookId: string) => request<void>("DELETE", `/books/${id(bookId)}`),
+      render: (bookId: string) => request<BookRender>("GET", `/books/${id(bookId)}/render`),
+    },
+    slideshows: {
+      status: () => request<SlideshowStatus>("GET", "/slideshows/status"),
+      list: () => request<Slideshow[]>("GET", "/slideshows"),
+      create: (body: { title?: string; asset_ids: string[]; seconds_per_photo?: number; clip_id?: string | null }) =>
+        request<Slideshow>("POST", "/slideshows", body),
     },
     voice: {
       status: () => request<VoiceStatus>("GET", "/voice/status"),
@@ -557,6 +632,11 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
           undefined, accessToken ? { "X-Moment-Access": accessToken } : undefined),
       momentPreview: (token: string) => request<PublicMoment>("GET", `/public/moments/preview${queryString({ t: token })}`),
       gift: (slug: string) => request<PublicGift>("GET", `/public/g/${id(slug)}`),
+      capsule: (slug: string) => request<PublicCapsule>("GET", `/public/c/${id(slug)}`),
+      together: (token: string) => request<PublicTogether>("GET", `/public/together/${id(token)}`),
+      /** `form`: name, message?, file? (photo), website (honeypot, leave empty). */
+      contributeTogether: (token: string, form: FormData) =>
+        request<{ status: "pending"; message: string }>("POST", `/public/together/${id(token)}`, form),
       giftOpened: (slug: string) => request<void>("POST", `/public/g/${id(slug)}/opened`),
       unsubscribeInfo: (token: string) => request<Unsubscribe>("GET", `/public/unsubscribe${queryString({ t: token })}`),
       unsubscribe: (token: string) => request<Unsubscribe>("POST", "/public/unsubscribe", { token }),

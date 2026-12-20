@@ -7,6 +7,7 @@ import type { MomentSummary } from "@lluvia/contracts";
 import { FormError } from "@/components/auth/AuthShell";
 import { ConfirmDialog } from "@/components/circle/ConfirmDialog";
 import { Icons } from "@/components/icons";
+import { Slideshows } from "@/components/moments/Slideshows";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/circle";
 import { invalidateCelebrations, useMoments, useMomentsStatus } from "@/lib/queries";
@@ -90,6 +91,8 @@ export default function MomentsPage() {
           ))}
         </ul>
       )}
+
+      <Slideshows />
 
       <ConfirmDialog open={deleting !== null} danger busy={remove.isPending} title={`Delete “${deleting?.title}”?`}
         body="The page, its link, the messages and RSVPs people left, and its counts are deleted. This can't be undone."

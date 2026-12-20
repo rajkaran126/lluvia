@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import uuid
 from datetime import date, timedelta
 
@@ -14,11 +15,11 @@ from app.core.config import get_settings
 from app.core.db import get_session
 from app.core.errors import ApiError
 from app.models import (
-    AuditLog, Contact, MediaAsset, Profile, SurpriseContribution, SurpriseEvent, SurprisePage, utcnow,
+    AuditLog, CollaborationInvite, Contact, MediaAsset, Profile, SurpriseContribution, SurpriseEvent, SurprisePage, utcnow,
 )
 from app.schemas import UsageMeter
 from app.schemas.celebrations import (
-    ContributionOut, ContributionUpdate, MomentAssetOut, MomentCreate, MomentLinkOut, MomentOut, MomentPassword,
+    ContributionOut, ContributionUpdate, InviteIn, InviteOut, MomentAssetOut, MomentCreate, MomentLinkOut, MomentOut, MomentPassword,
     MomentPublishOut, MomentStatsOut, MomentsStatusOut, MomentSummary, MomentTemplateOut, MomentUpdate,
 )
 from app.services import moments as svc
@@ -44,7 +45,7 @@ async def _owned(session: AsyncSession, owner_id: uuid.UUID, page_id: uuid.UUID)
 async def media_count(session: AsyncSession, owner_id: uuid.UUID) -> tuple[int, int]:
     plan = await plan_for(session, owner_id)
     used = await session.scalar(select(func.count()).select_from(MediaAsset).where(
-        MediaAsset.owner_id == owner_id, MediaAsset.kind.in_(("celebration_image", "audio")),
+        MediaAsset.owner_id == owner_id, MediaAsset.kind.in_(("celebration_image", "audio", "video")),
         MediaAsset.deleted_at.is_(None))) or 0
     return int(used), int(plan.limits.get("celebration_media", 30))
 
@@ -131,6 +132,18 @@ async def create_moment(body: MomentCreate, request: Request, profile: Profile =
     session.add(page)
     await session.commit()
     return await _out(session, page, request)
+
+
+@router.get("/moments/photos", response_model=list[MomentAssetOut])
+async def list_photos(request: Request, profile: Profile = Depends(current_profile),
+                      session: AsyncSession = Depends(get_session)):
+    """Your celebration photos (newest first), for reusing in pages, capsules and slideshows."""
+    rows = (await session.scalars(select(MediaAsset).where(
+        MediaAsset.owner_id == profile.id, MediaAsset.kind == "celebration_image", MediaAsset.deleted_at.is_(None))
+        .order_by(MediaAsset.created_at.desc()).limit(200))).all()
+    store = get_media_store(svc.CELEBRATION_BUCKET)
+    return [MomentAssetOut(id=a.id, url=await store.signed_url(a.storage_path, str(request.base_url)), width=a.width,
+                           height=a.height) for a in rows]
 
 
 @router.get("/moments/{page_id}", response_model=MomentOut)
@@ -258,14 +271,23 @@ async def delete_moment(page_id: uuid.UUID, profile: Profile = Depends(current_p
 
 # --- Responses ----------------------------------------------------------------------------------
 @router.get("/moments/{page_id}/contributions", response_model=list[ContributionOut])
-async def list_contributions(page_id: uuid.UUID, kind: str | None = Query(default=None, pattern="^(wall|rsvp)$"),
+async def list_contributions(page_id: uuid.UUID, request: Request,
+                             kind: str | None = Query(default=None, pattern="^(wall|rsvp|together)$"),
                              profile: Profile = Depends(current_profile), session: AsyncSession = Depends(get_session)):
     await _owned(session, profile.id, page_id)
     q = select(SurpriseContribution).where(SurpriseContribution.page_id == page_id)
     if kind:
         q = q.where(SurpriseContribution.kind == kind)
     rows = (await session.scalars(q.order_by(SurpriseContribution.created_at.desc()).limit(500))).all()
-    return [ContributionOut.model_validate(r, from_attributes=True) for r in rows]
+    out = []
+    for r in rows:
+        c = ContributionOut.model_validate(r, from_attributes=True)
+        if r.asset_id:
+            a = await session.get(MediaAsset, r.asset_id)
+            if a is not None and a.deleted_at is None:
+                c.photo_url = await get_media_store(svc.CELEBRATION_BUCKET).signed_url(a.storage_path, str(request.base_url))
+        out.append(c)
+    return out
 
 
 async def _owned_contribution(session: AsyncSession, owner_id: uuid.UUID, cid: uuid.UUID) -> SurpriseContribution:
@@ -279,7 +301,7 @@ async def _owned_contribution(session: AsyncSession, owner_id: uuid.UUID, cid: u
 async def moderate(cid: uuid.UUID, body: ContributionUpdate, profile: Profile = Depends(current_profile),
                    session: AsyncSession = Depends(get_session)):
     row = await _owned_contribution(session, profile.id, cid)
-    if row.kind != "wall":
+    if row.kind not in ("wall", "together"):
         raise ApiError(422, "validation_failed", "RSVPs are private and are never shown on the page.")
     row.status = body.status
     await session.commit()
@@ -344,5 +366,53 @@ async def delete_photo(asset_id: uuid.UUID, profile: Profile = Depends(current_p
         raise ApiError(404, "not_found", "That photo doesn't exist.")
     asset.deleted_at = utcnow()
     await get_media_store(svc.CELEBRATION_BUCKET).delete([asset.storage_path])
+    await session.commit()
+    return Response(status_code=204)
+
+
+
+# --- Together: invite people to add messages and photos ----------------------------------------
+@router.get("/moments/{page_id}/invites", response_model=list[InviteOut])
+async def list_invites(page_id: uuid.UUID, profile: Profile = Depends(current_profile),
+                       session: AsyncSession = Depends(get_session)):
+    await _owned(session, profile.id, page_id)
+    rows = (await session.scalars(select(CollaborationInvite).where(CollaborationInvite.page_id == page_id)
+                                  .order_by(CollaborationInvite.created_at.desc()))).all()
+    return [InviteOut(id=i.id, label=i.label, uses=i.uses, max_uses=i.max_uses, expires_at=i.expires_at,
+                      revoked=i.revoked_at is not None) for i in rows]
+
+
+@router.post("/moments/{page_id}/invites", response_model=InviteOut, status_code=201)
+async def create_invite(page_id: uuid.UUID, body: InviteIn, profile: Profile = Depends(current_profile),
+                        session: AsyncSession = Depends(get_session)):
+    """A link for chosen people to add to the page. The link is shown once; only its hash is stored."""
+    owner = profile.id
+    if not await has_feature(session, owner, "together"):
+        raise ApiError(403, "plan_required", "Inviting people to add to a page is part of LLUVIA Plus.")
+    page = await _owned(session, owner, page_id)
+    limit = int((await plan_for(session, owner)).limits.get("together_invites", 0))
+    active = await session.scalar(select(func.count()).select_from(CollaborationInvite).where(
+        CollaborationInvite.owner_id == owner, CollaborationInvite.revoked_at.is_(None),
+        CollaborationInvite.expires_at > utcnow())) or 0
+    if active >= limit:
+        raise ApiError(409, "invite_limit_reached", f"You can have {limit} active invite links. Revoke one first.")
+    token = secrets.token_urlsafe(24)
+    inv = CollaborationInvite(page_id=page.id, owner_id=owner, token_hash=svc.invite_hash(token),
+                              label=body.label.strip(), max_uses=body.max_uses,
+                              expires_at=utcnow() + timedelta(days=body.days_valid))
+    session.add(inv)
+    await session.commit()
+    return InviteOut(id=inv.id, label=inv.label, uses=0, max_uses=inv.max_uses, expires_at=inv.expires_at, revoked=False,
+                     url=f"{get_settings().public_web_url.rstrip('/')}/together/{token}")
+
+
+@router.delete("/moments/{page_id}/invites/{invite_id}", status_code=204)
+async def revoke_invite(page_id: uuid.UUID, invite_id: uuid.UUID, profile: Profile = Depends(current_profile),
+                        session: AsyncSession = Depends(get_session)):
+    await _owned(session, profile.id, page_id)
+    inv = await session.get(CollaborationInvite, invite_id)
+    if inv is None or inv.page_id != page_id:
+        raise ApiError(404, "not_found", "That invite doesn't exist.")
+    inv.revoked_at = inv.revoked_at or utcnow()
     await session.commit()
     return Response(status_code=204)

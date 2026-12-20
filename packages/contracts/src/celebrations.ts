@@ -58,6 +58,7 @@ export interface TreasureHuntComponent extends Base { type: "treasure_hunt"; tit
 export interface HiddenItem { label: string; message: string }
 export interface HiddenMessagesComponent extends Base { type: "hidden_messages"; title: string; items: HiddenItem[] }
 export interface MessageWallComponent extends Base { type: "message_wall"; title: string; prompt: string }
+export interface TogetherComponent extends Base { type: "together"; title: string; prompt: string }
 export interface InvitationComponent extends Base {
   type: "invitation";
   title: string;
@@ -82,7 +83,7 @@ export interface FinaleComponent extends Base { type: "finale"; title: string; t
 export type MomentComponent =
   | WelcomeComponent | GreetingComponent | CakeComponent | GiftComponent | TimelineComponent | GalleryComponent
   | CountdownComponent | LetterComponent | AudioComponent | CelebrationComponent | QuizComponent
-  | TreasureHuntComponent | HiddenMessagesComponent | MessageWallComponent | InvitationComponent | RsvpComponent
+  | TreasureHuntComponent | HiddenMessagesComponent | MessageWallComponent | TogetherComponent | InvitationComponent | RsvpComponent
   | FinaleComponent;
 export type MomentComponentType = MomentComponent["type"];
 
@@ -106,6 +107,7 @@ export const MOMENT_COMPONENT_LABELS: Record<MomentComponentType, string> = {
   treasure_hunt: "Treasure hunt",
   hidden_messages: "Hidden messages",
   message_wall: "Message wall",
+  together: "From all of us (Together)",
   invitation: "Invitation",
   rsvp: "RSVP form",
   finale: "Final surprise",
@@ -206,7 +208,8 @@ export interface MomentAsset { id: UUID; url: string; width: number | null; heig
 export interface Contribution {
   id: UUID;
   component_id: string;
-  kind: "wall" | "rsvp";
+  kind: "wall" | "rsvp" | "together";
+  photo_url?: string | null;
   name: string;
   message: string;
   rsvp_response: "yes" | "no" | "maybe" | null;
@@ -226,7 +229,7 @@ export interface MomentStats {
 // ---------------------------------------------------------------------------
 export type MomentEventKind = "view" | "candles" | "gift_opened" | "quiz_completed" | "hunt_completed" | "finale";
 
-export interface WallMessage { id: UUID; component_id: string; name: string; message: string; created_at: string }
+export interface WallMessage { id: UUID; component_id: string; kind?: "wall" | "together"; name: string; message: string; photo_url?: string | null; created_at: string }
 
 export interface PublicMoment {
   state: "open" | "password" | "locked" | "expired";

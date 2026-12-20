@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { ContactDetail } from "@lluvia/contracts";
 import { PRICE_BAND_LABELS } from "@lluvia/contracts";
 import { Icons } from "@/components/icons";
+import { RitualsManager } from "@/components/rituals/Rituals";
 import { useGiftIdeas, useMoments } from "@/lib/queries";
 
 /** A person's gift wishlist and history, and the surprise pages made for them. */
@@ -17,6 +18,7 @@ export function ContactCelebrations({ contact }: { contact: ContactDetail }) {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="cc-h" className="font-display text-2xl text-deep-burgundy">Gifts &amp; surprises</h2>
         <div className="flex flex-wrap gap-2">
+          <Link href={`/app/circle/${contact.id}/recap`} className="btn-ghost text-sm"><Icons.history className="h-4 w-4" />Year recap</Link>
           <Link href={`/app/moments/create?contact=${contact.id}`} className="btn-ghost text-sm"><Icons.moments className="h-4 w-4" />Surprise page</Link>
           <Link href={`/app/gifts/new?contact=${contact.id}`} className="btn-ghost text-sm"><Icons.gifts className="h-4 w-4" />Virtual gift</Link>
         </div>
@@ -34,6 +36,10 @@ export function ContactCelebrations({ contact }: { contact: ContactDetail }) {
             <ul className="mt-1 space-y-1 text-sm">{given.slice(0, 5).map((i) => <li key={i.id}>{i.title}{i.given_on ? <span className="text-muted-rose"> · {new Date(`${i.given_on}T00:00`).toLocaleDateString()}</span> : null}</li>)}</ul>
           )}
         </div>
+      </div>
+      <div>
+        <h3 className="text-sm font-semibold text-deep-burgundy">Rituals</h3>
+        <div className="mt-1"><RitualsManager contactId={contact.id} compact /></div>
       </div>
       {(pages.data?.length ?? 0) > 0 && (
         <div>

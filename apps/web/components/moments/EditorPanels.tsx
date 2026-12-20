@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Contribution, Moment, MomentUpdate } from "@lluvia/contracts";
 import { MOMENT_THEMES } from "@lluvia/contracts";
 import { FormError } from "@/components/auth/AuthShell";
@@ -106,6 +106,49 @@ export function SettingsPanel({ page, save, onPage }: { page: Moment; save: (p: 
   );
 }
 
+export function TogetherInvites({ page }: { page: Moment }) {
+  const qc = useQueryClient();
+  const key = ["celebrations", "invites", page.id];
+  const invites = useQuery({ queryKey: key, queryFn: () => api.moments.invites(page.id) });
+  const [label, setLabel] = useState("");
+  const [fresh, setFresh] = useState<string | null>(null);
+  const create = useMutation({ mutationFn: () => api.moments.createInvite(page.id, { label: label.trim() }),
+    onSuccess: (i) => { setFresh(i.url); setLabel(""); void qc.invalidateQueries({ queryKey: key }); } });
+  const revoke = useMutation({ mutationFn: (inviteId: string) => api.moments.revokeInvite(page.id, inviteId),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: key }) });
+  const hasSection = page.doc.components.some((c) => c.type === "together");
+  return (
+    <div className="space-y-3 border-t border-muted-rose/15 pt-4">
+      <h3 className="font-medium text-deep-burgundy">Invite people to add to it (Together)</h3>
+      <p className="text-sm text-charcoal/80">Friends and family can add a message and a photo with a link — no account needed. You approve each one under Responses. {hasSection ? "" : "Add a “From all of us” section so approved ones appear on the page."}</p>
+      <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+        <label htmlFor="inv-label" className="sr-only">Who the link is for (only you see this)</label>
+        <input id="inv-label" className="input-sm flex-1" maxLength={60} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="e.g. College friends" />
+        <button type="submit" className="btn-secondary !px-4 !py-2 text-sm" disabled={create.isPending}>Make an invite link</button>
+      </form>
+      {fresh && (
+        <div role="status" className="space-y-1 rounded-lg bg-soft-blush/60 p-3 text-sm">
+          <p className="font-medium text-deep-burgundy">Copy this link now — it won&apos;t be shown again.</p>
+          <div className="flex gap-2"><input className="input-sm flex-1" readOnly value={fresh} aria-label="Invite link" onFocus={(e) => e.target.select()} />
+            <button type="button" className="btn-ghost text-sm" onClick={() => void navigator.clipboard.writeText(fresh)}>Copy</button></div>
+          <p className="text-xs text-muted-rose">Valid for 14 days, up to 50 contributions. You can revoke it any time.</p>
+        </div>
+      )}
+      <FormError message={errorMessage(create.error ?? revoke.error)} />
+      {(invites.data?.length ?? 0) > 0 && (
+        <ul className="space-y-1 text-sm">
+          {invites.data!.map((i) => (
+            <li key={i.id} className="flex items-center justify-between gap-2">
+              <span>{i.label || "Invite link"} · {i.uses}/{i.max_uses} used · {i.revoked ? "revoked" : new Date(i.expires_at) < new Date() ? "expired" : `until ${new Date(i.expires_at).toLocaleDateString()}`}</span>
+              {!i.revoked && <button type="button" className="btn-ghost !py-1 text-sm" onClick={() => revoke.mutate(i.id)}>Revoke</button>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export function SharePanel({ page, onPage }: { page: Moment; onPage: (m: Moment) => void }) {
   const [copied, setCopied] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
@@ -113,7 +156,12 @@ export function SharePanel({ page, onPage }: { page: Moment; onPage: (m: Moment)
   const unpublish = useMutation({ mutationFn: () => api.moments.unpublish(page.id), onSuccess: onPage });
   const url = page.public_url;
   if (!url) {
-    return <p className="text-sm text-charcoal/80">{page.status === "unpublished" ? "This page is unpublished, so its link doesn't work. Publish it again to bring it back at the same link." : "Publish the page to get a link you can share."}</p>;
+    return (
+      <div className="space-y-4">
+        <p className="text-sm text-charcoal/80">{page.status === "unpublished" ? "This page is unpublished, so its link doesn't work. Publish it again to bring it back at the same link." : "Publish the page to get a link you can share."}</p>
+        <TogetherInvites page={page} />
+      </div>
+    );
   }
   const text = `${page.share_title || "A surprise for you"} ${url}`;
   const copy = async () => { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2500); };
@@ -144,6 +192,7 @@ export function SharePanel({ page, onPage }: { page: Moment; onPage: (m: Moment)
         <button type="button" className="btn-ghost text-sm" disabled={unpublish.isPending} onClick={() => unpublish.mutate()}>Unpublish</button>
       </div>
       <FormError message={errorMessage(revoke.error ?? unpublish.error)} />
+      <TogetherInvites page={page} />
       <ConfirmDialog open={confirmRevoke} title="Replace the link?" busy={revoke.isPending} confirmLabel="Replace link"
         body="The current link stops working straight away and anyone who had it can't open the page. You'll get a new link to share."
         onConfirm={() => revoke.mutate()} onCancel={() => setConfirmRevoke(false)} />
@@ -159,7 +208,7 @@ export function ResponsesPanel({ page }: { page: Moment }) {
   const moderate = useMutation({ mutationFn: ({ id, status }: { id: string; status: "approved" | "hidden" }) => api.moments.moderate(id, status), onSuccess: refresh });
   const remove = useMutation({ mutationFn: (id: string) => api.moments.removeContribution(id), onSuccess: refresh });
   const items = list.data ?? [];
-  const wall = items.filter((i) => i.kind === "wall");
+  const wall = items.filter((i) => i.kind !== "rsvp");
   const rsvps = items.filter((i) => i.kind === "rsvp");
   const yes = rsvps.filter((r) => r.rsvp_response === "yes");
   const headcount = yes.reduce((n, r) => n + 1 + (r.guests ?? 0), 0);
@@ -168,12 +217,15 @@ export function ResponsesPanel({ page }: { page: Moment }) {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="font-medium text-deep-burgundy">{c.name}{c.kind === "rsvp" && ` — ${c.rsvp_response === "yes" ? "Coming" : c.rsvp_response === "no" ? "Can't come" : "Maybe"}${c.guests ? ` +${c.guests}` : ""}`}</p>
+          {c.kind === "together" && <span className="chip-muted mb-1">Together</span>}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {c.photo_url && <img src={c.photo_url} alt={`Photo from ${c.name}`} className="my-2 h-32 w-32 rounded-md object-cover" />}
           {c.message && <p className="whitespace-pre-line text-sm text-charcoal/85">{c.message}</p>}
-          <p className="text-xs text-muted-rose">{new Date(c.created_at).toLocaleString()}{c.kind === "wall" ? ` · ${c.status === "pending" ? "Waiting for approval" : c.status === "approved" ? "Shown on the page" : "Hidden"}` : ""}</p>
+          <p className="text-xs text-muted-rose">{new Date(c.created_at).toLocaleString()}{c.kind !== "rsvp" ? ` · ${c.status === "pending" ? "Waiting for approval" : c.status === "approved" ? "Shown on the page" : "Hidden"}` : ""}</p>
         </div>
         <div className="flex gap-1">
-          {c.kind === "wall" && c.status !== "approved" && <button type="button" className="btn-secondary !px-3 !py-1 text-sm" onClick={() => moderate.mutate({ id: c.id, status: "approved" })}>Approve</button>}
-          {c.kind === "wall" && c.status === "approved" && <button type="button" className="btn-ghost !px-3 !py-1 text-sm" onClick={() => moderate.mutate({ id: c.id, status: "hidden" })}>Hide</button>}
+          {c.kind !== "rsvp" && c.status !== "approved" && <button type="button" className="btn-secondary !px-3 !py-1 text-sm" onClick={() => moderate.mutate({ id: c.id, status: "approved" })}>Approve</button>}
+          {c.kind !== "rsvp" && c.status === "approved" && <button type="button" className="btn-ghost !px-3 !py-1 text-sm" onClick={() => moderate.mutate({ id: c.id, status: "hidden" })}>Hide</button>}
           <button type="button" className="btn-ghost !px-2 !py-1 text-[#A30E19]" aria-label={`Delete ${c.kind === "rsvp" ? "RSVP" : "message"} from ${c.name}`} onClick={() => remove.mutate(c.id)}><Icons.trash className="h-4 w-4" /></button>
         </div>
       </div>

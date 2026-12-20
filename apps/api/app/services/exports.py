@@ -25,7 +25,8 @@ from app.models import (
     Journal, JournalAttachment, JournalCategory, JournalEntry, MediaAsset, MoodRecord, Notification, Occasion, Profile,
     JournalReflection, Memory, MemorySource, RecipientConsent, ScheduledJob, Subscription, Template, UserDevice,
     UserPreferences, VaultKey, WritingProfile, utcnow,
-    DigitalGift, GiftIdea, Payment, SurpriseContribution, SurpriseEvent, SurprisePage, VoiceGreeting,
+    DigitalGift, GiftIdea, LifeReplay, MediaRenderJob, MemoryBook, Payment, RelationshipRitual, RitualLog, TimeCapsule,
+    TimeCapsuleItem, SurpriseContribution, SurpriseEvent, SurprisePage, VoiceGreeting,
 )
 from app.services import journal_doc
 from app.services.journal import is_sealed
@@ -256,7 +257,7 @@ async def build_account_export(session: AsyncSession, profile: Profile) -> Any:
         cstore = get_media_store(CELEBRATION_BUCKET)
         celebration_media = []
         for a in (await session.scalars(select(MediaAsset).where(
-                MediaAsset.owner_id == owner, MediaAsset.kind.in_(("celebration_image", "audio")),
+                MediaAsset.owner_id == owner, MediaAsset.kind.in_(("celebration_image", "audio", "video")),
                 MediaAsset.deleted_at.is_(None)))).all():
             data = await cstore.get(a.storage_path)
             ext = EXT.get(a.mime_type, "bin")
@@ -272,6 +273,13 @@ async def build_account_export(session: AsyncSession, profile: Profile) -> Any:
             "voice_greetings": await rows(VoiceGreeting, VoiceGreeting.owner_id == owner),
             "digital_gifts": await rows(DigitalGift, DigitalGift.owner_id == owner, skip=("owner_id", "public_slug")),
             "gift_ideas_and_history": await rows(GiftIdea, GiftIdea.owner_id == owner),
+            "time_capsules": await rows(TimeCapsule, TimeCapsule.owner_id == owner, skip=("owner_id", "public_slug")),
+            "time_capsule_items": await rows(TimeCapsuleItem, TimeCapsuleItem.owner_id == owner),
+            "rituals": await rows(RelationshipRitual, RelationshipRitual.owner_id == owner),
+            "ritual_log": await rows(RitualLog, RitualLog.owner_id == owner),
+            "life_replays": await rows(LifeReplay, LifeReplay.owner_id == owner),
+            "memory_books": await rows(MemoryBook, MemoryBook.owner_id == owner),
+            "slideshow_videos": await rows(MediaRenderJob, MediaRenderJob.owner_id == owner),
             "media": celebration_media,
         }
         zf.writestr("celebrations.json", json.dumps(celebrations, ensure_ascii=False, indent=2, default=str))
@@ -284,7 +292,8 @@ async def build_account_export(session: AsyncSession, profile: Profile) -> Any:
                   "  intelligence.json  memories (and where they came from), writing-style examples, Muse\n"
                   "                  conversations and suggestions, saved diary reflections\n"
                   "  celebrations.json  surprise pages (drafts and published), messages and RSVPs you received,\n"
-                  "                  voice greetings, virtual gifts, gift ideas and history; files are in\n"
+                  "                  voice greetings, virtual gifts, gift ideas and history, time capsules\n"
+                  "                  (including unopened ones), rituals, Life Replays, memory books; files are in\n"
                   "                  celebration-media/\n"
                   "\nLetters to your future self are included here even if still sealed.\n"))
     buf.seek(0)

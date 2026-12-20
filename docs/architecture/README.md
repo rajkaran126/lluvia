@@ -134,6 +134,18 @@ reads directly (for example Supabase Realtime) only ever sees its own rows.
 | Premium templates | `template_catalog.py` marks some greeting/card templates premium; Free accounts get them listed as locked (content withheld) and the API refuses to use them. Surprise-page templates follow the same rule. |
 | Development | Without Razorpay keys, development gets a simulated checkout (`provider = dev`, `simulated = true`) and lifecycle controls (renew, fail renewal, end). Refused outside development. |
 
+## Advanced experiences (Phase 8)
+
+| Concern | How it works |
+| --- | --- |
+| Time capsules | `time_capsules` (title, dates, audience) and `time_capsule_items` (letters, photos, recordings, short videos, copied-in memories). Draft → seal (≥ 1 item, opening ≥ 1 hour away; shared capsules get a random link). After sealing nothing changes, and the API withholds items from everyone — owner included — until `unlock_at`; items have no client RLS policy. This is a server rule, **not** cryptographic time-locking. The worker's `notify_unlocks` tells the owner once when a capsule or a letter to your future self opens, without the contents. |
+| Together | `collaboration_invites` (token stored as SHA-256 hash, expiry, use cap, revocable) for a surprise page. Invited people post a name, message and optional photo (re-encoded) at `/public/together/{token}` — rate limited, honeypot, page cap; works while the page is a draft. Contributions (`kind = together`) wait for the owner's approval and appear in the page's "From all of us" section. |
+| Rituals | `relationship_rituals` each own a recurring Flow `custom_reminder` (weekly days / monthly / yearly). Pausing sets the job to `draft`; deleting cancels it. `ritual_logs` record "done" with an optional note — no streaks. |
+| Life Replay | `life_replays` per year hold the entry and memory IDs the person chose from suggestions (favourites, photos, travel/gratitude, signal tags). Vault entries and sealed letters are never suggested or accepted. An optional generated story follows Journal AI's rules (only chosen entries marked "AI may read", memories AI may use) and is stored labelled with its provider. Views: recap, timeline, photo scrapbook; print/PDF via the browser. |
+| Recaps | `/contacts/{id}/recap` counts and lists a year's memories, greetings, surprise pages, gifts and rituals for one person (never the diary). An optional story (Plus) uses only memories AI may use for that person. |
+| Memory books | `memory_books.chapters` reference entry and memory IDs (never copies), so edits and deletions flow through; a render endpoint resolves them and skips anything no longer usable. Auto-chapters by month from a date range, or from a Life Replay. PDF = the browser's print/save-as-PDF on a print stylesheet (no server PDF engine). Free: 1 book, 20 entries; Plus: 20 books, 500 entries and extra covers/layouts. |
+| Video | `media_render_jobs` queue slideshow renders; the worker runs FFmpeg (`services/render.py`: square 1080×1080 H.264 with fades and optional audio) when it's installed, charging the monthly `video_renders` allowance and refunding failures. Short video uploads (≤ 2 min, 50 MB; MP4/MOV/WebM, signature-checked, not transcoded) go into time capsules. |
+
 ## Errors
 
 Every API error has the shape `{"error": {"code", "message", "details"}}`. The client maps network
