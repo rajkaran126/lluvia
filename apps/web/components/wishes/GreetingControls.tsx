@@ -170,7 +170,7 @@ export function GreetingControls({ value, onChange, idPrefix = "g", compact = fa
             <input id={id(s.key)} type="range" min={1} max={5} step={1} value={value.options[s.key]}
               aria-valuetext={`${value.options[s.key]} of 5`}
               onChange={(e) => setOpt(s.key, Number(e.target.value))} className="mt-1 w-full accent-[#C9184A]" />
-            <div className="flex justify-between text-[11px] text-muted-rose/80"><span>{s.low}</span><span>{s.high}</span></div>
+            <div className="flex justify-between text-[11px] text-muted-rose"><span>{s.low}</span><span>{s.high}</span></div>
           </div>
         ))}
       </div>

@@ -205,6 +205,9 @@ async def publish(page_id: uuid.UUID, request: Request, profile: Profile = Depen
     """Publish the current draft. The month's allowance is used the first time a page is published only."""
     owner_id = profile.id
     page = await _owned(session, owner_id, page_id)
+    if page.taken_down_at is not None:
+        raise ApiError(403, "taken_down", "This page was taken down after a report and can't be published. "
+                                          "Contact LLUVIA support if you think this is a mistake.")
     doc = validate_doc(page.doc)
     problems = publish_problems(doc)
     if problems:

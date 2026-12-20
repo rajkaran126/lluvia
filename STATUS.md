@@ -1,6 +1,6 @@
 # LLUVIA — implementation status
 
-Last updated: 2026-12-20 · Build phase: **8 (Advanced experiences: capsules, Together, rituals, Life Replay, memory books)**
+Last updated: 2026-12-20 · Build phase: **9 (Production readiness — prepared; not yet deployed)**
 
 Legend:
 - ✅ **Done**: built and verified as described in the notes column.
@@ -222,11 +222,30 @@ device or an app store yet. See [Known limitations](#known-limitations).
 | Web | Capsules (+ shared page), Together (editor invites + contributor page), rituals, recap, Life Replay, memory books (+ print), slideshows | 🟡 | Typecheck and production build pass. Checked in the browser in demo mode (on a simulated Plus subscription): create a capsule, add a letter, seal it (contents then hidden); Life Replay choose → save → recap view → "Make a memory book" → book renders; add a weekly ritual. **Not clicked through:** Together contributor page, shared capsule link, recap page, slideshows (FFmpeg absent), book editing and printing — these are covered by API tests only |
 | Mobile | Capsules (create, add letter/photo/video/recording/memory, seal, open), rituals, recap, memory books (read) | 🟡 | Typecheck and Metro bundles; **not run on a device**. Life Replay, book editing/PDF, Together invites and slideshows are web-only; videos in opened capsules play on the web |
 
-## Later phases (not started)
+## Phase 9 — Production readiness
 
-| Phase | Scope |
-| --- | --- |
-| 9 | Production readiness: security and Vault review, device testing, monitoring, deployment |
+| Area | Item | Status | Notes |
+| --- | --- | --- | --- |
+| API | Startup guard for staging/production | ✅ | Refuses SQLite, missing sign-in verification, short signing secrets, http CORS origins (tested) |
+| API | Security headers, request IDs, JSON access logs | ✅ | No query strings, headers or bodies logged; callers hashed (tested) |
+| API | Rate limiting | ✅ | Per-minute sliding window per caller, `429` + `Retry-After`; per instance (use Cloud Armor for a global limit). Client address read from the trusted `X-Forwarded-For` hop only (tested) |
+| API | Abuse reports and takedowns | ✅ | "Report this" on surprise pages, gifts, shared capsules and Together invitations; staff take down / restore; owner notified without reporter details; honeypot and rate limit (tested; report → take-down → link gone checked in the browser) |
+| API | Admin API (aggregates and metadata only) | ✅ | Overview, accounts, subscriptions, jobs and failed deliveries, providers, reports, feature flags, templates, audit log; a test checks no diary/memory text appears in any admin response; account views and every change audited |
+| API | Staff roles | ✅ | `support` / `admin`, granted only with `python -m app.staff` (audited); admin API is 404 to non-staff |
+| API | Monitoring endpoints | ✅ | `/internal/ready` (database + worker heartbeat), `/internal/metrics` (Prometheus text, token-protected, aggregates only) |
+| Worker | Heartbeats, job groups, retention | ✅ | `--job a,b,c` for scheduled groups; resolved reports kept 1 year, audit log 2 years |
+| Web | Admin area `/admin` | ✅ | 10 pages, staff-gated, noindex, no-store; all checked in the browser with an admin role |
+| Web | Security headers and Content-Security-Policy | ✅ | Checked in development and on a local production build (no violations, no `unsafe-eval`, HSTS). Inline scripts still allowed (Next.js) |
+| Web | Accessibility scan | 🟡 | axe (WCAG 2.2 AA rules) on landing, sign-in, overview and a public page: no serious or critical issues after fixing low-contrast muted text in 7 places. Other pages not yet scanned automatically |
+| Tests | Browser end-to-end | 🟡 | Playwright: 5 smoke tests (headers, accessibility, demo sign-in, reporting, admin gate) pass locally on Edge. Not yet the full functional list in the spec; no Jest/Maestro native tests yet |
+| Tests | API | ✅ | 205 API tests (11 new for Phase 9); 180 database checks; 10 Vault crypto tests (1 new) |
+| Vault | Internal security review | 🟡 | [docs/security/vault-review.md](docs/security/vault-review.md): one fix (bounded key-derivation settings, tested). **Not an independent audit**; biometric unlock untested on devices |
+| Deploy | Dockerfile (API + worker, with FFmpeg) | 🟡 | Written; CI builds and starts it. Not built locally (Docker isn't installed here) |
+| Deploy | Google Cloud scripts: bootstrap, deploy API (smoke test before traffic), worker jobs + Cloud Scheduler, rollback, budget, monitoring | 🟡 | `infrastructure/gcp`, shellcheck-clean. **Never run against a real project** |
+| Deploy | GitHub Actions deploy workflow | 🟡 | Manual, per environment, keyless (Workload Identity Federation), migrations first. Never run |
+| Deploy | Vercel (web), EAS (mobile), store submission notes | 🟡 | Documented in [docs/deployment](docs/deployment/README.md); EAS submit defaults to Play internal track as a draft. Nothing submitted |
+| Docs | Deployment, rollback, backups, operations runbook, retention | ✅ | [docs/deployment](docs/deployment/README.md), [docs/operations/runbook.md](docs/operations/runbook.md) |
+| Devices | Real-device and cross-browser testing | ⬜ | Not done: needs physical Android/iOS devices, Safari and Firefox. Only Edge/Chromium tested |
 
 ## Known limitations
 
@@ -244,11 +263,15 @@ device or an app store yet. See [Known limitations](#known-limitations).
   stand-ins (sample text, a rule-based assistant, word-matching search, a local email outbox, simulated
   WhatsApp). Nothing claims a real send or real AI. Muse and Journal AI prompts have not been tested
   against a real model, including for prompt injection.
-- **Reminders need the worker running.** Locally that's `pnpm dev:worker`; in production a scheduler must
-  call the tick endpoint. Cloud Scheduler / Cloud Tasks are not set up.
-- **Rate limiting covers only the public surprise-page endpoints** (password attempts, messages, counts), using the
-  connection address — behind a proxy that needs revisiting. There's no "report this page" flow yet. Elsewhere there is **no rate limiting** on the API yet. Add it at the edge (Cloud Armor / API gateway) or in the app
-  before public launch.
+- **Nothing is deployed.** The Cloud Run, Cloud Scheduler, Secret Manager, monitoring and budget scripts and the
+  deploy workflow are written and linted but have never run against a real Google Cloud project; expect fixes on
+  the first staging deploy. Reminders need the worker: locally `pnpm dev:worker`; in production the scheduled
+  Cloud Run jobs. Cloud Tasks isn't used (the database queue retries with backoff).
+- **Rate limiting is per API instance** (in memory), so the effective limit grows with the number of Cloud Run
+  instances. Put Cloud Armor in front for a hard global limit. Supabase Auth's own sign-in rate limits and
+  CAPTCHA must be configured on the hosted project.
+- **Not tested on real devices or browsers other than Edge/Chromium.** Safari, Firefox, Android, iOS and tablets
+  are untested; the automated accessibility scan covers four pages.
 - **No global search or quick-create** in the web header. They were left out rather than shipped
   as non-functional controls.
 - **Mobile** has no password reset, Google or Apple sign-in, onboarding, or privacy settings yet.
@@ -258,11 +281,13 @@ device or an app store yet. See [Known limitations](#known-limitations).
 - **Sealed letters** are kept closed by the API, not by encryption: a database administrator could read a
   standard sealed letter, and the full account export includes it. The UI says so before sealing.
 - **The Private Vault has had no independent security review.** It uses audited open-source primitives
-  (`@noble/ciphers`, `@noble/hashes`) in a standard construction, but LLUVIA's use of them is unaudited.
+  (`@noble/ciphers`, `@noble/hashes`) in a standard construction. An internal review
+  ([vault-review.md](docs/security/vault-review.md)) found and fixed one issue; an external audit is still needed.
 - **Mobile journal not run on a device**: photo picking, recording, biometrics and SecureStore are wired to
   Expo SDK 58's documented APIs and type-check and bundle, but haven't run on hardware.
 - **Logo** is a faithful vector redraw, not the designer's master file.
-- **Legal pages** are drafts.
+- **Legal pages** are drafts, and LLUVIA makes no claim of legal compliance (e.g. India's DPDP Act) until counsel
+  has reviewed the product, the privacy policy and the processor agreements.
 - **No real payment has been taken.** Razorpay, Google Play and App Store billing are written to their documented
   APIs and tested with mocks and generated certificates. Before launch: create the plans/products, run
   sandbox purchases end to end, confirm GST invoicing requirements (receipts here are not tax invoices), and

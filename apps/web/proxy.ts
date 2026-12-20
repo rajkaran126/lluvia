@@ -2,7 +2,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { DEMO_SESSION_COOKIE } from "@lluvia/config";
 
-const PROTECTED = ["/app", "/onboarding"];
+const PROTECTED = ["/app", "/admin", "/onboarding"];
 
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
@@ -49,5 +49,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/app/:path*", "/onboarding", "/login", "/signup"],
+  matcher: ["/app/:path*", "/admin/:path*", "/admin", "/onboarding", "/login", "/signup"],
 };

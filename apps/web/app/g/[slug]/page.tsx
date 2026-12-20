@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { PublicGift } from "@lluvia/contracts";
 import { GiftArt, GiftRevealCard } from "@/components/gifts/GiftReveal";
+import { ReportLink } from "@/components/public/ReportLink";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/circle";
 
@@ -44,7 +45,7 @@ export default function GiftPage() {
         onOpen={() => void api.public.giftOpened(slug).catch(() => undefined)} />
       <footer className="moment-rose moment-page px-4 pb-10 text-center text-sm" style={{ color: "var(--m-muted)" }}>
         <p>Opening this lets {gift.sender_name} see that the gift was opened, unless your browser asks sites not to track you.</p>
-        <p className="mt-2">Made with <Link href="/" className="underline">LLUVIA</Link></p>
+        <p className="mt-2">Made with <Link href="/" className="underline">LLUVIA</Link> · <ReportLink target="gift" refValue={slug} /></p>
       </footer>
     </main>
   );

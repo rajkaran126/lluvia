@@ -59,7 +59,7 @@ export function SiteFooter() {
           </ul>
         </div>
       </div>
-      <p className="pb-8 text-center text-xs text-muted-rose/80">© {new Date().getFullYear()} LLUVIA. No ads. Ever.</p>
+      <p className="pb-8 text-center text-xs text-muted-rose">© {new Date().getFullYear()} LLUVIA. No ads. Ever.</p>
     </footer>
   );
 }

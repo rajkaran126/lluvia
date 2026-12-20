@@ -9,6 +9,7 @@ from app.api.v1 import router as v1_router
 from app.core.config import get_settings
 from app.core.db import get_engine, session_scope
 from app.core.errors import install_error_handlers
+from app.core.middleware import HttpProtections, configure_logging
 
 logger = logging.getLogger("lluvia.api")
 
@@ -30,6 +31,7 @@ async def lifespan(_: FastAPI):
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    configure_logging()
     app = FastAPI(
         title="LLUVIA API",
         version=__version__,
@@ -40,12 +42,15 @@ def create_app() -> FastAPI:
         redoc_url=None,
         openapi_url=None if settings.app_env == "production" else "/api/openapi.json",
     )
+    # Request IDs, security headers, rate limiting and access logs (inside CORS, so a 429 is still readable).
+    app.add_middleware(HttpProtections)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
         allow_credentials=False,  # bearer tokens, not cookies
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
-        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Moment-Access"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Moment-Access", "X-Request-ID"],
+        expose_headers=["X-Request-ID", "Retry-After"],
     )
     install_error_handlers(app)
     app.include_router(v1_router)

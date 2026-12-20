@@ -27,6 +27,15 @@
         "cd apps\\web && pnpm build && pnpm start"
       ],
       "port": 3000
+    },
+    {
+      "name": "web-prod-3100",
+      "runtimeExecutable": "cmd",
+      "runtimeArgs": [
+        "/c",
+        "cd apps\\web && pnpm start -p 3100"
+      ],
+      "port": 3100
     }
   ]
 }

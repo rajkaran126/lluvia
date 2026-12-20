@@ -425,7 +425,8 @@ async def test_status_reports_simulation_honestly(client):
 
 async def test_no_embedder_outside_development(monkeypatch):
     from app.core.config import Settings
-    prod = Settings(app_env="production", auth_dev_bypass=False, gemini_api_key="", database_url="sqlite+aiosqlite://")
+    from tests.conftest import PROD_SETTINGS
+    prod = Settings(app_env="production", auth_dev_bypass=False, gemini_api_key="", **PROD_SETTINGS)
     assert embeddings.get_embedder(prod) is None
     assert embeddings.search_status(prod) == {"available": False, "simulated": False, "provider": None}
 

@@ -154,6 +154,8 @@ import type {
   Suggestion,
   WritingStyle,
   StyleExample,
+  AdminAuditRow, AdminFlag, AdminJobs, AdminOverview, AdminProviders, AdminReport, AdminSubscription, AdminTemplates,
+  AdminUserDetail, AdminUserRow, ReportIn, StaffRoleName,
 } from "@lluvia/contracts";
 
 export class ApiError extends Error {
@@ -643,6 +645,30 @@ export function createApiClient({ baseUrl, getAccessToken, fetchImpl }: ApiClien
       consent: (token: string) => request<PublicConsent>("GET", `/public/consents/${id(token)}`),
       decideConsent: (token: string, decision: "grant" | "decline" | "revoke") =>
         request<PublicConsent>("POST", `/public/consents/${id(token)}`, { decision }),
+      /** Report a public link to LLUVIA's team. The owner isn't told who reported it. */
+      report: (body: ReportIn) => request<{ ok: true; message?: string }>("POST", "/public/reports", body),
+    },
+    /** Staff only (404 for everyone else). Aggregates and account metadata — never diary or other content. */
+    admin: {
+      me: () => request<{ role: StaffRoleName }>("GET", "/admin/me"),
+      overview: () => request<AdminOverview>("GET", "/admin/overview"),
+      providers: () => request<AdminProviders>("GET", "/admin/providers"),
+      jobs: () => request<AdminJobs>("GET", "/admin/jobs"),
+      users: (q = "") => request<AdminUserRow[]>("GET", `/admin/users${queryString({ q: q || undefined })}`),
+      user: (userId: string) => request<AdminUserDetail>("GET", `/admin/users/${id(userId)}`),
+      grant: (userId: string, body: { key: string; int_value?: number | null; bool_value?: boolean | null;
+                                       expires_at?: string | null; note?: string }) =>
+        request<{ ok: true }>("PUT", `/admin/users/${id(userId)}/grants`, body),
+      revokeGrant: (userId: string, key: string) => request<void>("DELETE", `/admin/users/${id(userId)}/grants/${id(key)}`),
+      subscriptions: (status?: string) => request<AdminSubscription[]>("GET", `/admin/subscriptions${queryString({ status })}`),
+      reports: (status: "open" | "actioned" | "dismissed" | "all" = "open") =>
+        request<AdminReport[]>("GET", `/admin/reports${queryString({ status })}`),
+      resolveReport: (reportId: string, action: "dismiss" | "takedown" | "restore", note = "") =>
+        request<{ ok: true; status: string }>("POST", `/admin/reports/${id(reportId)}/resolve`, { action, note }),
+      flags: () => request<AdminFlag[]>("GET", "/admin/feature-flags"),
+      setFlag: (key: string, enabled: boolean) => request<{ key: string; enabled: boolean }>("PUT", `/admin/feature-flags/${id(key)}`, { enabled }),
+      templates: () => request<AdminTemplates>("GET", "/admin/templates"),
+      audit: (action?: string) => request<AdminAuditRow[]>("GET", `/admin/audit${queryString({ action })}`),
     },
   };
 }

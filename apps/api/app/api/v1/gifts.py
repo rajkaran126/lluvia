@@ -204,6 +204,8 @@ async def share_gift(gift_id: uuid.UUID, request: Request, profile: Profile = De
     if not await has_feature(session, profile.id, "virtual_gifts"):
         raise ApiError(403, "plan_required", "Virtual gifts are part of LLUVIA Plus.")
     g = await _owned_gift(session, profile.id, gift_id)
+    if g.taken_down_at is not None:
+        raise ApiError(403, "taken_down", "This gift was taken down after a report and can't be shared.")
     if not g.public_slug:
         g.public_slug = msvc.new_slug()
         g.shared_at = utcnow()

@@ -134,8 +134,24 @@ export interface DeriveOptions {
   onProgress?: (fraction: number) => void;
 }
 
+/** Accepted scrypt costs. The parameters are stored with the Vault on the server; bounds stop a damaged or tampered
+ * record from making the device hang (huge costs) or from being silently accepted with a trivially weak cost. */
+const SCRYPT_BOUNDS = { minN: 2 ** 14, maxN: 2 ** 20, maxR: 16, maxP: 8 } as const;
+
+function checkScrypt(kdf: KdfParams) {
+  const { N, r, p } = kdf;
+  const pow2 = typeof N === "number" && Number.isInteger(N) && N > 1 && (N & (N - 1)) === 0;
+  if (!pow2 || N! < SCRYPT_BOUNDS.minN || N! > SCRYPT_BOUNDS.maxN
+      || !Number.isInteger(r) || r! < 1 || r! > SCRYPT_BOUNDS.maxR
+      || !Number.isInteger(p) || p! < 1 || p! > SCRYPT_BOUNDS.maxP
+      || N! * r! * 128 > 2 ** 30) {
+    throw new VaultDataError("This Vault's key settings look damaged. Contact LLUVIA support before trying again.");
+  }
+}
+
 async function passphraseKey(passphrase: string, kdf: KdfParams, opts: DeriveOptions = {}): Promise<Uint8Array> {
   if (kdf.name !== "scrypt" || !kdf.N || !kdf.r || !kdf.p) throw new VaultDataError("Unsupported passphrase KDF.");
+  checkScrypt(kdf);
   return scryptAsync(utf8(passphrase.normalize("NFKC")), fromBase64(kdf.salt), {
     N: kdf.N, r: kdf.r, p: kdf.p, dkLen: KEY_BYTES, asyncTick: 15, onProgress: opts.onProgress,
     maxmem: 2 ** 30,

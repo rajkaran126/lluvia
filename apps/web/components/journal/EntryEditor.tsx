@@ -467,7 +467,7 @@ export function EntryEditor({ entryId, isNew, defaults, onDeleted, onOpen, onBac
         <label htmlFor="entry-title" className="sr-only">Title</label>
         <input id="entry-title" value={form.title} maxLength={200} placeholder="Untitled"
           onChange={(e) => update({ title: e.target.value })}
-          className="w-full bg-transparent font-display text-3xl text-deep-burgundy placeholder:text-muted-rose/40 focus:outline-none md:text-4xl" />
+          className="w-full bg-transparent font-display text-3xl text-deep-burgundy placeholder:text-muted-rose/70 focus:outline-none md:text-4xl" />
 
         <div className="mt-3 flex flex-wrap items-center gap-3 text-sm">
           <label className="flex items-center gap-2 text-muted-rose">

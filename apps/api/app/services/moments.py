@@ -130,7 +130,8 @@ _dev_salt = secrets.token_bytes(16)
 
 
 def client_key(request: Request) -> str:
-    host = request.client.host if request.client else "unknown"
+    from app.core.middleware import client_ip
+    host = client_ip(request)
     settings = get_settings()
     salt = settings.link_signing_secret.encode() if settings.link_signing_secret else _dev_salt
     return hashlib.sha256(salt + host.encode()).hexdigest()[:32]
@@ -206,7 +207,8 @@ async def find_public(session: AsyncSession, slug: str) -> SurprisePage:
     if not (16 <= len(slug) <= 40):
         raise ApiError(404, "not_found", "This surprise isn't available.")
     page = await session.scalar(select(SurprisePage).where(SurprisePage.public_slug == slug))
-    if page is None or page.deleted_at is not None or page.status != "published" or page.published_doc is None:
+    if (page is None or page.deleted_at is not None or page.status != "published" or page.published_doc is None
+            or page.taken_down_at is not None):
         raise ApiError(404, "not_found", "This surprise isn't available.")
     return page
 

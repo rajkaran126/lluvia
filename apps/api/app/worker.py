@@ -12,6 +12,7 @@ keeps one reminder job per occasion.
 from __future__ import annotations
 
 import argparse
+import os
 import asyncio
 import logging
 import signal
@@ -230,6 +231,16 @@ async def render_videos(session: AsyncSession, now: datetime) -> int:
 expire_cancelled_subscriptions = billing_lifecycle
 
 
+async def prune_operations(session: AsyncSession, now: datetime) -> int:
+    """Retention (Phase 9): resolved abuse reports after a year; the audit log after two years."""
+    from app.models import AbuseReport, AuditLog
+    a = await session.execute(delete(AbuseReport).where(AbuseReport.status != "open",
+                                                        AbuseReport.resolved_at < now - timedelta(days=365)))
+    b = await session.execute(delete(AuditLog).where(AuditLog.created_at < now - timedelta(days=730)))
+    await session.commit()
+    return (a.rowcount or 0) + (b.rowcount or 0)
+
+
 JOBS: tuple[Job, ...] = (
     Job("flow_dispatch", interval_seconds=30, run=flow_dispatch),
     Job("reconcile_occasion_reminders", interval_seconds=10 * 60, run=reconcile_occasion_reminders),
@@ -244,22 +255,53 @@ JOBS: tuple[Job, ...] = (
     Job("billing_lifecycle", interval_seconds=15 * 60, run=billing_lifecycle),
     Job("notify_unlocks", interval_seconds=5 * 60, run=notify_unlocks),
     Job("render_videos", interval_seconds=60, run=render_videos),
+    Job("prune_operations", interval_seconds=24 * 60 * 60, run=prune_operations),
 )
+WORKER_NAME = os.environ.get("K_REVISION") or os.environ.get("HOSTNAME") or "worker"
 
 
-async def run_job(job: Job) -> None:
+async def heartbeat(job_name: str | None, failed: bool = False) -> None:
+    """Record that this worker is alive (read by /internal/ready, /internal/metrics and the admin area)."""
+    from app import __version__
+    from app.models import WorkerHeartbeat
+    try:
+        async with session_scope() as session:
+            row = await session.get(WorkerHeartbeat, WORKER_NAME[:120])
+            if row is None:
+                row = WorkerHeartbeat(worker=WORKER_NAME[:120], version=__version__)
+                session.add(row)
+            now = datetime.now(UTC)
+            row.version, row.last_beat_at, row.last_job = __version__, now, job_name
+            if failed:
+                row.last_error_at = now
+            await session.commit()
+    except Exception:  # never let monitoring break the work
+        log.exception("heartbeat failed")
+
+
+async def run_job(job: Job) -> bool:
     async with session_scope() as session:
         try:
             changed = await job.run(session, datetime.now(UTC))
-            log.info("job=%s ok changed=%d", job.name, changed)
+            log.info("job finished", extra={"job": job.name, "changed": changed})
+            ok = True
         except Exception:  # one failing job must not stop the others
             await session.rollback()
-            log.exception("job=%s failed", job.name)
+            log.exception("job failed", extra={"job": job.name})
+            ok = False
+    await heartbeat(job.name, failed=not ok)
+    return ok
 
 
-async def run_once() -> None:
-    for job in JOBS:
-        await run_job(job)
+async def run_once(only: str | None = None) -> bool:
+    """Run every job, or the comma-separated ones named (one Cloud Scheduler trigger per group). False if any failed."""
+    names = [n.strip() for n in only.split(",") if n.strip()] if only else None
+    unknown = [n for n in names or [] if n not in {j.name for j in JOBS}]
+    if unknown:
+        raise SystemExit(f"unknown job(s) {', '.join(unknown)}; choose from: {', '.join(j.name for j in JOBS)}")
+    jobs = [j for j in JOBS if names is None or j.name in names]
+    results = [await run_job(job) for job in jobs]
+    return all(results)
 
 
 async def run_forever(stop: asyncio.Event) -> None:
@@ -276,11 +318,10 @@ async def run_forever(stop: asyncio.Event) -> None:
             pass
 
 
-async def main(once: bool) -> None:
+async def main(once: bool, only: str | None = None) -> int:
     get_engine()
-    if once:
-        await run_once()
-        return
+    if once or only:
+        return 0 if await run_once(only) else 1
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         try:
@@ -290,14 +331,19 @@ async def main(once: bool) -> None:
     log.info("worker started with %d job(s)", len(JOBS))
     await run_forever(stop)
     log.info("worker stopped")
+    return 0
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="LLUVIA background worker")
     parser.add_argument("--once", action="store_true", help="run every job once and exit")
+    parser.add_argument("--job", help="run only these jobs (comma-separated) once and exit; exit code 1 if any fails")
     args = parser.parse_args()
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    from app.core.middleware import configure_logging
+    configure_logging()
+    code = 0
     try:
-        asyncio.run(main(args.once))
+        code = asyncio.run(main(args.once, args.job))
     except KeyboardInterrupt:
         pass
+    raise SystemExit(code)

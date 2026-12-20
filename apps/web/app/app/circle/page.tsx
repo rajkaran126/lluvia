@@ -35,7 +35,7 @@ function Avatar({ name, size = "h-10 w-10 text-base" }: { name: string; size?: s
 
 function NextOccasion({ c }: { c: Contact }) {
   const o = c.next_occasion;
-  if (!o || !o.next_date) return <span className="text-muted-rose/70">—</span>;
+  if (!o || !o.next_date) return <span className="text-muted-rose">—</span>;
   return (
     <span className="whitespace-nowrap">
       {KIND_LABELS[o.kind]} · <span className={o.days_until !== null && o.days_until <= 7 ? "font-medium text-metallic-crimson" : ""}>{whenLabel(o.days_until)}</span>

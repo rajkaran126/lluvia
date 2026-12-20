@@ -36,8 +36,30 @@ async def create_schema(engine) -> None:
         await conn.run_sync(Base.metadata.create_all)
 
 
+# Mirrors the feature flags the migrations insert, so SQLite development matches Postgres.
+FEATURE_FLAGS = (
+    ("business_workspaces", False, "LLUVIA Business organisational workspaces (spec §28)"),
+    ("lluvia_secret", False, "Anonymous greetings — disabled until abuse safeguards are validated"),
+    ("lluvia_live", False, "Synchronised virtual celebrations — future"),
+    ("automated_whatsapp", False, "Meta WhatsApp Business Platform delivery — requires verified sender"),
+    ("sms_delivery", False, "SMS — disabled until costs and compliance validated"),
+    ("real_money_gifting", False, "Physical/voucher gifting — requires merchant agreements"),
+    ("public_reports", True, "Let people report public surprise pages, gifts and time capsules"),
+    ("maintenance_banner", False, "Show a maintenance notice in the apps"),
+)
+
+
+async def ensure_feature_flags(session: AsyncSession) -> None:
+    from app.models import FeatureFlag
+    for key, enabled, description in FEATURE_FLAGS:
+        if await session.get(FeatureFlag, key) is None:
+            session.add(FeatureFlag(key=key, enabled=enabled, description=description))
+    await session.flush()
+
+
 async def seed_demo(session: AsyncSession, today: date | None = None) -> None:
     await ensure_plans(session)
+    await ensure_feature_flags(session)
     if await session.get(Profile, DEMO_USER_ID) is not None:
         await session.commit()
         return

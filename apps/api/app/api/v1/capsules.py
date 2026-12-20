@@ -385,7 +385,7 @@ async def public_capsule(slug: str, request: Request, response: Response, sessio
     c = None
     if 16 <= len(slug) <= 40:
         c = await session.scalar(select(TimeCapsule).where(TimeCapsule.public_slug == slug))
-    if c is None or c.deleted_at is not None or c.status != "sealed" or c.audience != "shared":
+    if c is None or c.deleted_at is not None or c.status != "sealed" or c.audience != "shared" or c.taken_down_at:
         raise ApiError(404, "not_found", "This time capsule isn't available.")
     base = dict(title=c.title, theme=c.theme, recipient_name=c.recipient_name, sender_name=c.sender_name,
                 unlock_at=c.unlock_at.isoformat())

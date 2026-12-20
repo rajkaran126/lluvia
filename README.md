@@ -3,7 +3,7 @@
 A private personal-life, relationship and celebration ecosystem: journal, people you love, the
 occasions that matter, and beautiful ways to celebrate them. Not a social network.
 
-> **Status: Phases 1–8 of the build plan.** Accounts, the dashboard, settings, the shared design
+> **Status: Phases 1–9 of the build plan.** Accounts, the dashboard, settings, the shared design
 > system, **My Circle** (contacts, groups, imports with duplicate preview, merging), occasions, the
 > calendar, **My Journal** (offline-first diary with photos, voice notes, moods, letters, the
 > client-side encrypted Private Vault and export), **Wishes** (AI greetings, card studio), **Flow**
@@ -13,7 +13,9 @@ occasions that matter, and beautiful ways to celebrate them. Not a social networ
 > apps, one account-wide Plus) and **advanced experiences** (time capsules, Together, rituals, Life Replay,
 > relationship recaps, memory books, slideshow videos) are built on web and mobile. **No real AI, embedding or
 > messaging, text-to-speech or payment provider has been called yet**: development uses clearly labelled
-> stand-ins, including a simulated checkout where no money moves. Phase 9 (production readiness) is next. The mobile app has not yet been run on a device. See
+> stand-ins, including a simulated checkout where no money moves. Phase 9 added production hardening (security
+> headers, rate limits, abuse reports, a privacy-preserving admin area, monitoring) and deployment scripts for
+> Google Cloud Run, Vercel and EAS, but **nothing has been deployed yet** and the mobile app has not yet been run on a device. See
 > [STATUS.md](STATUS.md) for the exact, item-by-item state.
 
 ## Repository layout
@@ -122,10 +124,13 @@ Once Supabase is configured, demo mode switches off automatically on web and mob
 | `pnpm --filter @lluvia/vault-crypto test` | Private Vault encryption tests (round trips, wrong passphrase/recovery code, tampering) |
 | `pnpm typecheck` | TypeScript for web and mobile |
 | `pnpm build:web` | Production build of the web app |
+| `pnpm test:e2e` | Browser smoke tests with an accessibility scan (Playwright + axe; uses installed Edge locally, reuses running dev servers) |
 | `pnpm --filter @lluvia/mobile doctor` | Expo dependency/config checks |
 | `pnpm brand:assets` | Regenerates every logo/icon file from the single vector in `packages/design-tokens` |
 
-CI runs all of these on every pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+CI runs all of these on every pull request, and also builds and starts the API container and lints the deploy
+scripts ([.github/workflows/ci.yml](.github/workflows/ci.yml)). Deploys are a separate, manual workflow
+([.github/workflows/deploy.yml](.github/workflows/deploy.yml)).
 
 ## Documentation
 
@@ -134,4 +139,6 @@ CI runs all of these on every pull request ([.github/workflows/ci.yml](.github/w
 - [docs/architecture/brand-assets.md](docs/architecture/brand-assets.md): logo and icon pipeline
 - [docs/security](docs/security/README.md): auth, RLS, secrets, dev-only paths
 - [docs/privacy](docs/privacy/README.md): what is stored, how it is protected, AI rules
-- [docs/deployment](docs/deployment/README.md): Cloud Run, Supabase, EAS
+- [docs/security/vault-review.md](docs/security/vault-review.md): internal review of the Private Vault
+- [docs/deployment](docs/deployment/README.md): environments, Cloud Run, Supabase, Vercel, EAS, rollback, backups
+- [docs/operations/runbook.md](docs/operations/runbook.md): alerts, staff rules, common tasks, data retention

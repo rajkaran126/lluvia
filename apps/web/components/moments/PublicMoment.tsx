@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import type { MomentEventKind, PublicContributionIn, PublicMoment } from "@lluvia/contracts";
 import { MomentRenderer } from "@/components/moments/MomentRenderer";
+import { ReportLink } from "@/components/public/ReportLink";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/circle";
 
@@ -17,11 +18,11 @@ function Shell({ children, theme = "rose" }: { children: React.ReactNode; theme?
   );
 }
 
-function Footer({ notice }: { notice: boolean }) {
+function Footer({ notice, slug }: { notice: boolean; slug?: string }) {
   return (
     <footer className="px-4 pb-10 text-center text-sm" style={{ color: "var(--m-muted)" }}>
       {notice && <p className="mb-2">The person who made this page sees anonymous counts of how it&apos;s used (no names, no addresses).</p>}
-      <p>Made with <Link href="/" className="underline">LLUVIA</Link> · Let love rain.</p>
+      <p>Made with <Link href="/" className="underline">LLUVIA</Link> · Let love rain.{slug && <> · <ReportLink target="surprise_page" refValue={slug} /></>}</p>
     </footer>
   );
 }
@@ -137,7 +138,7 @@ export function PublicMomentView({ slug, previewToken }: { slug?: string; previe
       )}
       <MomentRenderer doc={data.doc!} theme={data.theme} media={data.media} wall={data.wall}
         mode={data.preview ? "preview" : "public"} onEvent={onEvent} onContribute={data.preview ? undefined : onContribute} />
-      <Footer notice={data.analytics_notice} />
+      <Footer notice={data.analytics_notice} slug={slug} />
     </div>
   );
 }

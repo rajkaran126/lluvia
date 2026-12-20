@@ -58,7 +58,7 @@ ok((await one("select plan_code from public.subscriptions where user_id = $1", [
 ok((await one("select count(*)::int n from public.subscription_plans")).n === 2, "exactly two plans");
 const plus = await one("select monthly_price_paise m, annual_price_paise y from public.subscription_plans where code = 'plus'");
 ok(plus.m === 4900 && plus.y === 49900, "Plus = ₹49/month, ₹499/year");
-ok((await one("select count(*)::int n from public.feature_flags where enabled")).n === 0, "all feature flags off");
+ok((await one("select count(*)::int n from public.feature_flags where enabled and key <> 'public_reports'")).n === 0, "every unfinished feature is off (only abuse reporting is on)");
 
 async function as(userId, fn) {
   await db.exec("begin");
@@ -416,5 +416,27 @@ const pl8 = await one("select limits from public.subscription_plans where code =
 const fr8 = await one("select limits from public.subscription_plans where code = 'free'");
 ok(fr8.limits.time_capsules === 0 && pl8.limits.time_capsules === 50 && fr8.limits.memory_books === 1
   && pl8.limits.video_renders_per_month === 5, "Phase 8 plan limits");
+
+// ---- Phase 9: Operations ---------------------------------------------------
+await db.query(`insert into public.staff_roles (user_id, role) values ($1, 'support')`, [other]);
+ok(await throws(() => db.query(`insert into public.staff_roles (user_id, role) values ($1, 'superuser')`, [demo])),
+  "staff roles are a fixed list");
+ok(await as(other, async () => (await one("select count(*)::int n from public.staff_roles")).n) === 0,
+  "RLS: staff roles are API-only (no one can read or grant them through the database API)");
+ok(await as(demo, () => throws(() => db.query(`insert into public.staff_roles (user_id, role) values ($1, 'admin')`, [demo]))),
+  "RLS: a user can't make themselves staff");
+await db.query(`insert into public.abuse_reports (target_type, target_id, owner_id, reason) values ('surprise_page', $1, $2, 'spam')`, [pg8, demo]);
+ok(await as(demo, async () => (await one("select count(*)::int n from public.abuse_reports")).n) === 0,
+  "RLS: owners can't see reports about their pages (or who sent them)");
+ok(await throws(() => db.query(`insert into public.abuse_reports (target_type, target_id, reason) values ('diary', $1, 'spam')`, [pg8])),
+  "only public links can be reported");
+ok(await throws(() => db.query(`insert into public.abuse_reports (target_type, target_id, reason) values ('gift', $1, 'dislike')`, [pg8])),
+  "report reasons are a fixed list");
+await db.query(`update public.surprise_pages set taken_down_at = now() where id = $1`, [pg8]);
+ok(true, "public items can be taken down");
+await db.query(`insert into public.worker_heartbeats (worker, version) values ('w1', '0.1.0')`);
+ok(await as(demo, async () => (await one("select count(*)::int n from public.worker_heartbeats")).n) === 0, "RLS: worker heartbeats are API-only");
+const flags9 = (await db.query("select key, enabled from public.feature_flags where key in ('public_reports', 'maintenance_banner') order by key")).rows;
+ok(flags9.length === 2 && flags9[0].enabled === false && flags9[1].enabled === true, "Phase 9 feature flags");
 
 console.log(process.exitCode ? "\nDatabase checks FAILED." : "\nAll database checks passed.");

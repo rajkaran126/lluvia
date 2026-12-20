@@ -227,7 +227,7 @@ function CalendarView({ today }: { today: Date }) {
                   <li key={isoDate(d)} className={`border-b border-r border-muted-rose/10 ${view === "week" ? "min-h-[180px]" : "min-h-[64px] md:min-h-[112px]"} ${outside ? "bg-metallic-pearl/40" : "bg-white/50"} ${isSel ? "ring-2 ring-inset ring-metallic-crimson/40" : ""}`}>
                     <button type="button" aria-label={label} aria-pressed={isSel} onClick={() => setSelectedDay(d)}
                       className="flex w-full items-center justify-between px-2 pt-1.5 text-left">
-                      <span className={`flex h-7 w-7 items-center justify-center rounded-full text-sm ${isToday ? "bg-metallic-crimson font-semibold text-white" : outside ? "text-muted-rose/60" : "text-deep-burgundy"}`}>
+                      <span className={`flex h-7 w-7 items-center justify-center rounded-full text-sm ${isToday ? "bg-metallic-crimson font-semibold text-white" : outside ? "text-muted-rose" : "text-deep-burgundy"}`}>
                         {d.getDate()}
                       </span>
                       {items.length > 0 && <span className="h-1.5 w-1.5 rounded-full bg-metallic-crimson md:hidden" aria-hidden="true" />}

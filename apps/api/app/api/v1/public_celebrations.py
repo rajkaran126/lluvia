@@ -179,7 +179,8 @@ async def _public_gift(session: AsyncSession, slug: str) -> DigitalGift:
     gift = None
     if 16 <= len(slug) <= 40:
         gift = await session.scalar(select(DigitalGift).where(DigitalGift.public_slug == slug))
-    if gift is None or gift.deleted_at is not None or not await _owner_active(session, gift.owner_id):
+    if (gift is None or gift.deleted_at is not None or gift.taken_down_at is not None
+            or not await _owner_active(session, gift.owner_id)):
         raise ApiError(404, "not_found", "This gift isn't available.")
     return gift
 
@@ -229,7 +230,8 @@ async def _invite(session: AsyncSession, token: str):
     if inv is None or inv.revoked_at is not None or inv.expires_at <= utcnow() or inv.uses >= inv.max_uses:
         raise ApiError(404, "not_found", "This invitation isn't valid any more. Ask the person who sent it for a new link.")
     page = await session.get(SurprisePage, inv.page_id)
-    if page is None or page.deleted_at is not None or not await _owner_active(session, page.owner_id):
+    if (page is None or page.deleted_at is not None or page.taken_down_at is not None
+            or not await _owner_active(session, page.owner_id)):
         raise ApiError(404, "not_found", "This invitation isn't valid any more.")
     return inv, page
 
@@ -293,3 +295,47 @@ async def together_contribute(token: str, request: Request, response: Response,
     inv.uses += 1
     await session.commit()
     return PublicContributionOut(status="pending", message="Thank you! It'll appear once it's approved.")
+
+
+
+# ---------------------------------------------------------------------------
+# Abuse reports (Phase 9): anyone with a public link can report it. Reports go to LLUVIA's staff, not the owner.
+# ---------------------------------------------------------------------------
+from pydantic import BaseModel as _BM, Field as _F  # noqa: E402
+
+
+class ReportIn(_BM):
+    target_type: str = _F(pattern="^(surprise_page|gift|capsule|together)$")
+    ref: str = _F(min_length=10, max_length=80)  # the link's slug (or the Together invite token)
+    reason: str = _F(pattern="^(harassment|hate|sexual|violence|spam|impersonation|privacy|illegal|other)$")
+    details: str = _F(default="", max_length=1000)
+    contact: str = _F(default="", max_length=200)
+    website: str = _F(default="", max_length=200)  # honeypot
+
+
+@router.post("/reports", status_code=201)
+async def report(body: ReportIn, request: Request, response: Response, session: AsyncSession = Depends(get_session)):
+    from app.models import AbuseReport, CollaborationInvite, FeatureFlag, TimeCapsule
+    _headers(response)
+    flag = await session.get(FeatureFlag, "public_reports")
+    if flag is not None and not flag.enabled:
+        raise ApiError(503, "reports_unavailable", "Reporting is temporarily unavailable. Please try again later.")
+    if body.website:
+        return {"ok": True}
+    await svc.rate_limit(session, f"report:{svc.client_key(request)}", 5, 3600, "You've sent several reports. Try again later.")
+    target = None
+    if body.target_type == "surprise_page":
+        target = await session.scalar(select(SurprisePage).where(SurprisePage.public_slug == body.ref))
+    elif body.target_type == "gift":
+        target = await session.scalar(select(DigitalGift).where(DigitalGift.public_slug == body.ref))
+    elif body.target_type == "capsule":
+        target = await session.scalar(select(TimeCapsule).where(TimeCapsule.public_slug == body.ref))
+    else:
+        inv = await session.scalar(select(CollaborationInvite).where(CollaborationInvite.token_hash == svc.invite_hash(body.ref)))
+        target = await session.get(SurprisePage, inv.page_id) if inv else None
+    if target is None:
+        raise ApiError(404, "not_found", "We couldn't find that link.")
+    session.add(AbuseReport(target_type=body.target_type, target_id=target.id, owner_id=target.owner_id, reason=body.reason,
+                            details=_clean(body.details)[:1000], contact=_clean(body.contact)[:200] or None))
+    await session.commit()
+    return {"ok": True, "message": "Thank you. LLUVIA's team will review this. The person who made it isn't told who reported it."}

@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import type { PublicCapsule } from "@lluvia/contracts";
 import { CapsuleItems } from "@/components/capsules/CapsuleItems";
+import { ReportLink } from "@/components/public/ReportLink";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/circle";
 
@@ -46,7 +47,7 @@ export default function SharedCapsulePage() {
             <p className="mt-4 text-sm" style={{ color: "var(--m-muted)" }}>Keep this link and come back then.</p>
           </section>
         ) : <CapsuleItems items={c.items ?? []} />}
-        <p className="text-center text-sm" style={{ color: "var(--m-muted)" }}>Made with <Link href="/" className="underline">LLUVIA</Link></p>
+        <p className="text-center text-sm" style={{ color: "var(--m-muted)" }}>Made with <Link href="/" className="underline">LLUVIA</Link> · <ReportLink target="capsule" refValue={slug} /></p>
       </div>
     </main>
   );

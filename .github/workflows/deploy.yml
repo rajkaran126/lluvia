@@ -1,0 +1,83 @@
+name: Deploy
+
+# Manual only. Each run deploys one environment: database migrations → API (no traffic, smoke test, then traffic)
+# → worker jobs and schedules. "production" should require reviewers (GitHub → Settings → Environments).
+# Authentication is keyless (Workload Identity Federation); no Google Cloud key files are stored in GitHub.
+# The web app deploys through Vercel's Git integration (see docs/deployment/README.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Where to deploy"
+        type: choice
+        options: [staging, production]
+        required: true
+      migrate:
+        description: "Apply database migrations first"
+        type: boolean
+        default: true
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      LLUVIA_PROJECT: ${{ vars.GCP_PROJECT }}
+      LLUVIA_REGION: ${{ vars.GCP_REGION }}
+      LLUVIA_ENV: ${{ inputs.environment }}
+      PUBLIC_WEB_URL: ${{ vars.PUBLIC_WEB_URL }}
+      PUBLIC_API_URL: ${{ vars.PUBLIC_API_URL }}
+      CORS_ORIGINS: ${{ vars.CORS_ORIGINS }}
+      PUSH_ENABLED: ${{ vars.PUSH_ENABLED }}
+      GOOGLE_PLAY_PACKAGE_NAME: ${{ vars.GOOGLE_PLAY_PACKAGE_NAME }}
+      APPLE_BUNDLE_ID: ${{ vars.APPLE_BUNDLE_ID }}
+      EMAIL_FROM: ${{ vars.EMAIL_FROM }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the environment is configured
+        run: |
+          missing=""
+          for v in LLUVIA_PROJECT LLUVIA_REGION PUBLIC_WEB_URL PUBLIC_API_URL CORS_ORIGINS; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then echo "::error::Missing environment variables:$missing"; exit 1; fi
+
+      - name: Apply database migrations
+        if: inputs.migrate
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - if: inputs.migrate
+        run: supabase db push --db-url "$SUPABASE_DB_URL" --include-all
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy API (smoke-tested before it gets traffic)
+        run: bash infrastructure/gcp/deploy-api.sh "$GITHUB_SHA"
+
+      - name: Deploy worker jobs and schedules
+        run: bash infrastructure/gcp/deploy-worker.sh "$GITHUB_SHA"
+
+      - name: Summary
+        run: |
+          {
+            echo "### Deployed ${GITHUB_SHA::7} to ${LLUVIA_ENV}"
+            echo "Roll back the API instantly with: \`bash infrastructure/gcp/rollback.sh\` (lists revisions)."
+          } >> "$GITHUB_STEP_SUMMARY"

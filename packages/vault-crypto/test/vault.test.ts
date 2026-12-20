@@ -104,3 +104,14 @@ test("ciphertext format is standard XChaCha20-Poly1305 with the documented AAD",
     .decrypt(fromBase64(enc.vault_ciphertext));
   assert.equal(JSON.parse(new TextDecoder().decode(plain)).title, "t");
 });
+
+test("damaged or tampered key-derivation settings are refused before any work", async () => {
+  const v = await createVault("correct horse battery staple", random, {}, FAST);
+  for (const bad of [{ N: 2 }, { N: 2 ** 10 }, { N: 3 * 2 ** 14 }, { N: 2 ** 24 }, { r: 0 }, { r: 64 }, { p: 0 }, { p: 99 }]) {
+    const material = { ...v.material, passphrase_kdf: { ...v.material.passphrase_kdf, ...bad } };
+    await assert.rejects(unlockWithPassphrase(material, "correct horse battery staple"), VaultDataError, JSON.stringify(bad));
+  }
+  // The default and the test cost are both inside the bounds.
+  const ok = await unlockWithPassphrase(v.material, "correct horse battery staple");
+  assert.equal(ok.length, 32);
+});

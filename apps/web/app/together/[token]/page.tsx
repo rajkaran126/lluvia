@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { PublicTogether } from "@lluvia/contracts";
+import { ReportLink } from "@/components/public/ReportLink";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/circle";
 
@@ -67,7 +68,7 @@ export default function TogetherPage() {
             <p className="text-xs" style={{ color: "var(--m-muted)" }}>Only the person who invited you sees it until they approve it. Your name is shown with what you add.</p>
           </form>
         )}
-        <p className="mt-6 text-center text-xs" style={{ color: "var(--m-muted)" }}>Made with <Link href="/" className="underline">LLUVIA</Link></p>
+        <p className="mt-6 text-center text-xs" style={{ color: "var(--m-muted)" }}>Made with <Link href="/" className="underline">LLUVIA</Link> · <ReportLink target="together" refValue={token} /></p>
       </div>
     </main>
   );

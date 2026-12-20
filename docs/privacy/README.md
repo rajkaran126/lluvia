@@ -3,7 +3,7 @@
 The user-facing policy is `apps/web/app/privacy/page.tsx`, a **draft** not yet reviewed by
 counsel. This page records the engineering commitments the code must keep.
 
-## What is stored (Phases 1–8)
+## What is stored (Phases 1–9)
 
 | Data | Where | Notes |
 | --- | --- | --- |
@@ -79,6 +79,18 @@ Everything above is removed on sign-out, and the phone's Journal privacy screen 
 6. **Importing a contact is not consent to message them.** Automated delivery needs the recipient's
    consent and an official provider channel (Phase 4+).
 7. **Demo data is fictional** and labelled as demo in the UI and the API (`is_demo_data`).
+
+## Operations and staff access (Phase 9)
+
+- Staff see aggregates and account metadata (name, plan, subscription, usage counts, storage totals, devices
+  count). There is no staff path to diary entries, Vault data, letters, moods, memories, private media, AI
+  conversations, greeting text or recipient addresses. Opening an account is audited.
+- Failed-delivery diagnostics show channel and provider error only, not the recipient or the message.
+- Abuse reports store the reason, optional details and an optional reply address the reporter chooses to give.
+  The page owner is told a link was taken down, never who reported it. Resolved reports are deleted after a year;
+  the audit log after two years.
+- Logs and metrics contain no content, no query strings and no raw addresses (callers are hashed).
+- Retention periods are listed in [docs/operations/runbook.md](../operations/runbook.md).
 
 ## Deletion and export
 

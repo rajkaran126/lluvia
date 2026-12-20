@@ -152,6 +152,9 @@ def test_api_docs_hidden_in_production(monkeypatch):
     monkeypatch.setenv("APP_ENV", "production")
     monkeypatch.setenv("AUTH_DEV_BYPASS", "false")
     monkeypatch.setenv("DEV_AUTO_SEED", "false")
+    from tests.conftest import PROD_SETTINGS
+    for k, v in PROD_SETTINGS.items():
+        monkeypatch.setenv(k.upper(), v)
     get_settings.cache_clear()
     try:
         app = create_app()

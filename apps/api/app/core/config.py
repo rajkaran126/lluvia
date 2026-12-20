@@ -71,6 +71,15 @@ class Settings(BaseSettings):
     # slideshow videos are reported as unavailable.
     ffmpeg_path: str = ""
 
+    # Operations (Phase 9).
+    rate_limit_per_minute: int = 300            # signed-in callers, per instance; 0 turns it off
+    rate_limit_anonymous_per_minute: int = 120  # by client address
+    log_format: str = "text"                    # "json" in staging/production (Cloud Logging)
+    log_level: str = "INFO"
+    metrics_token: str = ""                     # bearer token for /api/v1/internal/metrics; empty = off
+    worker_stale_seconds: int = 1200
+    forwarded_hops: int = 0                     # proxies in front of the API that append X-Forwarded-For (Cloud Run: 1)            # /internal/ready fails (outside dev) if no worker beat for this long
+
     # Email (Resend). Without a key, development writes messages to DEV_OUTBOX_DIR and marks them simulated.
     resend_api_key: str = ""
     resend_webhook_secret: str = ""
@@ -105,6 +114,20 @@ class Settings(BaseSettings):
             raise ValueError("AUTH_DEV_BYPASS may only be enabled when APP_ENV is development or test")
         if self.dev_auto_seed and self.app_env not in ("development", "test"):
             raise ValueError("DEV_AUTO_SEED may only be enabled when APP_ENV is development or test")
+        if self.app_env in ("staging", "production"):
+            # Fail fast on a misconfigured deploy rather than run with per-process random secrets or local files.
+            problems = []
+            if self.is_sqlite:
+                problems.append("DATABASE_URL must point at Postgres (Supabase), not SQLite")
+            if not (self.supabase_url or self.supabase_jwt_secret):
+                problems.append("SUPABASE_URL (or SUPABASE_JWT_SECRET) is required to verify sign-ins")
+            for name in ("media_signing_secret", "link_signing_secret"):
+                if len(getattr(self, name)) < 32:
+                    problems.append(f"{name.upper()} must be set (at least 32 characters)")
+            if any(o.startswith("http://") and "localhost" not in o for o in self.cors_origin_list):
+                problems.append("CORS_ORIGINS must use https")
+            if problems:
+                raise ValueError("Unsafe configuration for " + self.app_env + ": " + "; ".join(problems))
         return self
 
     @property

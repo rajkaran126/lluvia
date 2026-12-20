@@ -70,7 +70,7 @@ body {
   }
 
   .input {
-    @apply w-full rounded-md border border-muted-rose/25 bg-white px-4 py-3 text-[15px] text-charcoal placeholder:text-muted-rose/70 focus:border-metallic-crimson focus:outline-none focus:ring-2 focus:ring-metallic-crimson/20;
+    @apply w-full rounded-md border border-muted-rose/25 bg-white px-4 py-3 text-[15px] text-charcoal placeholder:text-muted-rose focus:border-metallic-crimson focus:outline-none focus:ring-2 focus:ring-metallic-crimson/20;
   }
 
   .label {
@@ -90,7 +90,7 @@ body {
   }
 
   .input-sm {
-    @apply rounded-md border border-muted-rose/25 bg-white px-3 py-2 text-sm text-charcoal placeholder:text-muted-rose/70 focus:border-metallic-crimson focus:outline-none focus:ring-2 focus:ring-metallic-crimson/20;
+    @apply rounded-md border border-muted-rose/25 bg-white px-3 py-2 text-sm text-charcoal placeholder:text-muted-rose focus:border-metallic-crimson focus:outline-none focus:ring-2 focus:ring-metallic-crimson/20;
   }
 
   .chip {

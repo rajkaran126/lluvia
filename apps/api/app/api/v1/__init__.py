@@ -1,6 +1,8 @@
 from fastapi import APIRouter
 
 from app.api.v1 import (
+    admin,
+    internal,
     billing, capsules, cards, contacts, dashboard, devices, exports, flow, gifts, greetings, groups, health, imports, intelligence, journal,
     journal_ai, journal_media, me, memories, moments, moods, muse, notifications, occasions, public,
     public_celebrations, media_render, replay, rituals, vault, voice, webhooks,
@@ -40,3 +42,5 @@ router.include_router(media_render.router)
 router.include_router(public.router)
 router.include_router(public_celebrations.router)
 router.include_router(webhooks.router)
+router.include_router(admin.router)
+router.include_router(internal.router)

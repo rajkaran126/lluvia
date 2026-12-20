@@ -156,16 +156,48 @@ credentials mode is off.
 - Embedding tables have no client RLS policy; only the API reads them.
 - Provider keys (`GEMINI_API_KEY`, `GROQ_API_KEY`) are server-only.
 
+## Production hardening (Phase 9)
+
+- **Startup guard:** in `staging`/`production` the API refuses to start with SQLite, without sign-in
+  verification, without 32+ character `MEDIA_SIGNING_SECRET`/`LINK_SIGNING_SECRET`, or with non-https CORS
+  origins.
+- **HTTP headers (API):** `X-Request-ID` on every response (a valid incoming id is echoed, anything else is
+  replaced), `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, a restrictive
+  `Permissions-Policy`, `Cache-Control: no-store` on API responses, HSTS outside development.
+- **HTTP headers (web):** a Content-Security-Policy that allows only the site, the LLUVIA API and its media,
+  Supabase and Razorpay Checkout; `frame-ancestors 'none'`, `object-src 'none'`, `form-action 'self'`. Inline
+  scripts are allowed because Next.js needs them (a nonce-based policy is a later improvement). Plus `nosniff`,
+  `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy` (camera/microphone for this site only), HSTS in
+  production, no `X-Powered-By`, and `no-store` on signed-in and staff pages.
+- **Rate limiting:** every API request counts against a per-minute sliding window (signed-in callers by hashed
+  token, others by hashed address; 300/min and 120/min by default; health checks and signed media exempt),
+  returning `429` with `Retry-After`. The window is per instance, so the effective limit grows with the number of
+  Cloud Run instances — put Cloud Armor in front for a hard global limit. Stricter, shared limits for public
+  endpoints (page passwords, messages, Together, reports) are kept in the database.
+- **Client addresses:** `X-Forwarded-For` is read from the right, trusting exactly `FORWARDED_HOPS` proxies
+  (1 on Cloud Run), so a client can't forge its address by sending the header itself.
+- **Logs:** JSON lines with the route template (never the raw path's ids or the query string, where signed URLs
+  and tokens live), status, duration, request id and a hashed caller. No headers or bodies.
+- **Staff access:** roles are granted only from the command line; the admin API returns 404 to non-staff, 403
+  for actions above the caller's role, has no content endpoints, and audits account views and every change.
+- **Abuse reports and takedowns:** anyone with a public link can report it (rate limited, honeypot). A takedown
+  makes the link stop working for everyone and blocks the owner from republishing; only staff can restore it.
+- **Monitoring endpoints:** `/api/v1/internal/metrics` is off unless `METRICS_TOKEN` is set and compares the
+  token in constant time; `/api/v1/internal/ready` reveals only ok/stale states.
+- **Deploys:** keyless (Workload Identity Federation limited to this repository), least-privilege service
+  accounts, secrets only in Secret Manager (mounted per environment), the API is smoke-tested before it receives
+  traffic. CI builds the container and runs browser tests with an automated accessibility scan.
+
 ## Not yet in place
 
 - An external review of the Private Vault cryptography.
 
-- Rate limiting (per IP and per user) and abuse protection on auth endpoints and the public
-  consent/unsubscribe pages.
-- Security headers / CSP on the web app beyond Next.js defaults.
-- Dependency and container scanning in CI.
+- Supabase Auth's own rate limits and CAPTCHA settings need configuring on the hosted project (sign-in and
+  sign-up are handled by Supabase, not this API).
+- A nonce-based CSP without `'unsafe-inline'` scripts.
+- Dependency and container vulnerability scanning in CI (Dependabot / `pip-audit` / image scanning).
 - A real penetration test or Supabase security advisor run against a live project.
-- Abuse reporting for public surprise pages (there is no "report this page" flow yet) and a review of the
-  rate limiter behind a proxy (it uses the connection address; `X-Forwarded-For` isn't trusted).
+- Confirming on staging that Cloud Run appends exactly one `X-Forwarded-For` entry (check the access log's
+  hashed caller changes per client and not per request).
 - Adversarial (prompt-injection) testing of Muse and Journal AI against a real model. The safeguards
   above are tested with the development stand-in and mocked providers only.
